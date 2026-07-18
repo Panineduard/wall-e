@@ -77,23 +77,17 @@ h1 { font-size: 1.5rem; color: #f5c518; }
   <button class="cbtn" onclick="doContent(this, '/tale?key=sirko')">🐕 Сірко</button>
   <button class="cbtn" onclick="doContent(this, '/tale?key=kolobok')">🍞 Колобок</button>
   <button class="cbtn" onclick="doContent(this, '/tale?key=ivasyk')">🚣 Івасик</button>
-</div>
-
-<div class="label">Пісні</div>
-<div class="btn-grid">
-  <button class="cbtn" onclick="doContent(this, '/song?key=smarahdove_nebo')">🎵 Смарагдове небо</button>
+  <button class="cbtn" onclick="doStop(this)">⏹ Стоп</button>
 </div>
 
 <div class="label">Розваги</div>
 <div class="btn-grid">
-  <button class="cbtn" onclick="startDance('/dance','Танцюю',this)">🕺 Танець</button>
   <button class="cbtn" onclick="startDance('/disco','Диско!',this)">🪩 Диско</button>
   <button class="cbtn" onclick="endDance(this)">⏹ Стоп</button>
+  <button class="cbtn" onclick="testMusic()">🎵 Тест музики</button>
 </div>
 
-<audio id="dance-audio" loop>
-  <source src="/dance.mp3" type="audio/mpeg">
-</audio>
+<audio id="dance-audio" loop preload="auto" src="https://raw.githubusercontent.com/Panineduard/wall-e/master/static/dance.mp3"></audio>
 
 <div class="label">Голова</div>
 <div class="btn-grid">
@@ -156,22 +150,63 @@ function get(url, label, btn) {
   xhr.send();
 }
 
-var _danceAudio = null;
+var _danceAudio = document.getElementById('dance-audio');
+var _dancing = false;
+
+_danceAudio.addEventListener('pause', function() {
+  if (_dancing) {
+    dbg('audio paused — resuming...');
+    _danceAudio.play().catch(function(e) { dbg('resume err: ' + e); });
+  }
+});
+_danceAudio.addEventListener('error', function() {
+  var c = _danceAudio.error ? _danceAudio.error.code : '?';
+  dbg('audio error code: ' + c);
+});
+
+var _danceStartedAt = 0;
 
 function startDance(url, label, btn) {
-  get(url, label, btn);
-  _danceAudio = document.getElementById('dance-audio');
+  _dancing = true;
+  _danceStartedAt = Date.now();
+  _danceAudio.volume = 1;
   _danceAudio.currentTime = 0;
-  _danceAudio.play().catch(function(e) { dbg('audio: ' + e); });
+  _danceAudio.play().catch(function(e) { dbg('audio err: ' + e); });
+  get(url, label, btn);
+}
+
+function _playMusic() {
+  // unmute — audio is already playing silently
+  _danceAudio.volume = 1;
+  dbg('music on');
 }
 
 function stopDance() {
-  if (_danceAudio) { _danceAudio.pause(); _danceAudio.currentTime = 0; }
+  _dancing = false;
+  _danceAudio.pause();
+  _danceAudio.volume = 0;
+  _danceAudio.currentTime = 0;
+}
+
+function testMusic() {
+  _danceAudio.volume = 1;
+  _danceAudio.currentTime = 0;
+  _danceAudio.play().then(function() {
+    dbg('music playing OK');
+  }).catch(function(e) { dbg('music error: ' + e); });
 }
 
 function endDance(btn) {
   stopDance();
   get('/stopdance', 'Стоп', btn);
+}
+
+function doServo(side, angle) {
+  angle = parseInt(angle);
+  document.getElementById('servo-' + side + '-val').textContent = angle;
+  var xhr = new XMLHttpRequest();
+  xhr.open('GET', BASE + '/servo?side=' + side + '&angle=' + angle, true);
+  xhr.send();
 }
 
 function doHead(dir) { get('/head?dir=' + dir, 'Голова ' + dir, null); }
@@ -181,6 +216,10 @@ function doTalk() {
   setActive(btn);
   get('/listen', 'Слухаю...', null);
   setStatus('Слухаю...', true);
+}
+
+function doStop(btn) {
+  get('/stop', 'Стоп', btn);
 }
 
 function doContent(btn, url) {
@@ -198,23 +237,36 @@ function stopMotor(btn) {
   get('/motor?action=stop', 'Стоп', null);
 }
 
-// Status poll
-setInterval(function() {
+// Status poll — 1 s while dancing to catch DISCO transition, 3 s otherwise
+function _poll() {
   var xhr = new XMLHttpRequest();
   xhr.open('GET', BASE + '/status', true);
   xhr.onload = function() {
     try {
       var d = JSON.parse(xhr.responseText);
-      var busy = d.status !== 'Готово';
-      setStatus(d.status, busy);
-      if (!busy) { setActive(null); stopDance(); }
+      var labels = {READY:'Готово', LISTENING:'Слухаю...', THINKING:'Думаю...', SPEAKING:'Говорю...', TALE:'Розповідаю...', SONG:'Співаю...', DISCO:'Диско!', ANNOUNCE:'Оголошую...'};
+      var label = labels[d.status] || d.status;
+      setStatus(label, d.status !== 'READY');
+      if (_dancing) dbg('status:[' + d.status + '] paused:' + _danceAudio.paused);
+      if (_dancing && d.status === 'DISCO' && _danceAudio.paused) {
+        dbg('DISCO · resuming audio');
+        _danceAudio.play().catch(function(e) { dbg('play err: ' + e); });
+      }
+      if (d.status === 'READY') {
+        setActive(null);
+        // ignore READY for 10 s after starting disco — ESP32 needs time to process
+        if (_dancing && Date.now() - _danceStartedAt > 10000) stopDance();
+      }
     } catch(e) {}
+    setTimeout(_poll, _dancing ? 1000 : 3000);
   };
   xhr.onerror = function() {
     setStatus('Немає зв\'язку', false);
+    setTimeout(_poll, 3000);
   };
   xhr.send();
-}, 1000);
+}
+_poll();
 
 dbg('JS OK · ' + BASE);
 </script>

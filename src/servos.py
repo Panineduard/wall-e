@@ -34,6 +34,15 @@ class Servos:
         self.neck  = Servo(config.SERVO_NECK_PIN)
         self.reset()
 
+    def calibrate(self):
+        self.right.write(0)
+        self.left.write(0)
+        utime.sleep_ms(1000)
+        self.right.write(90)
+        self.left.write(90)
+        utime.sleep_ms(1000)
+        self.reset()
+
     def reset(self):
         self.right.write(config.SERVO_RIGHT_REST)
         self.left.write(config.SERVO_LEFT_REST)
@@ -41,8 +50,8 @@ class Servos:
 
     def wave(self, times=3):
         for _ in range(times):
-            self.right.write(165)
-            self.left.write(165)
+            self.right.write(110)
+            self.left.write(10)
             utime.sleep_ms(250)
             self.right.write(config.SERVO_RIGHT_REST)
             self.left.write(config.SERVO_LEFT_REST)
@@ -56,30 +65,50 @@ class Servos:
 
     def start_driving(self):
         self.neck.write(config.SERVO_NECK_CENTER + 10)
-        self.right.write(130)
-        self.left.write(130)
+        self.right.write(60)
+        self.left.write(60)
 
     def stop_driving(self):
         self.reset()
 
     def _dance_loop(self, stop_flag):
         c = config.SERVO_NECK_CENTER
+        # Right servo: REST=10,  UP=110
+        # Left servo:  REST=100, UP=10
+        # (neck, right, left, ms)
         moves = [
-            (c - 35, 170, 50),
-            (c + 35, 50,  170),
-            (c - 35, 170, 50),
-            (c + 35, 50,  170),
-            (c,      170, 170),
-            (c,      50,  50),
+            # both hands up x2
+            (c,      110, 10,  500),
+            (c,      10,  110, 250),
+            (c,      110, 10,  500),
+            (c,      10,  110, 250),
+            # shake right hand
+            (c + 25, 110, 110, 220),
+            (c + 25, 10,  110, 220),
+            (c + 25, 110, 110, 220),
+            (c + 25, 10,  110, 220),
+            # shake left hand
+            (c - 25, 10,  10,  220),
+            (c - 25, 10,  110, 220),
+            (c - 25, 10,  10,  220),
+            (c - 25, 10,  110, 220),
+            # alternate arms
+            (c - 35, 110, 110, 350),
+            (c + 35, 10,  10,  350),
+            (c - 35, 110, 110, 350),
+            (c + 35, 10,  10,  350),
+            # both hands up finish
+            (c,      110, 10,  500),
+            (c,      10,  110, 300),
         ]
         i = 0
         while not stop_flag[0]:
-            neck, r, l = moves[i % len(moves)]
+            neck, r, l, ms = moves[i % len(moves)]
             self.neck.write(neck)
             self.right.write(r)
             self.left.write(l)
             i += 1
-            utime.sleep_ms(350)
+            utime.sleep_ms(ms)
         self.reset()
 
     def start_dancing(self):

@@ -143,7 +143,15 @@ Connect your speaker (4 Ω or 8 Ω) to the amp's **+** and **−** output termin
 | VCC | 5V | |
 | GND | GND | |
 | TRIG | GPIO 2 | |
-| ECHO | GPIO 36 | input-only pin, 3.3 V safe |
+| ECHO | GPIO 36 (silkscreened **`VP`** or **`SVP`**) | input-only pin — **not 5 V tolerant**, see divider below |
+
+> **Note on labelling:** the T8 does not print `36` on the board. GPIO 36 is marked `VP` or
+> `SVP` depending on board revision — both mean SENSOR_VP. The adjacent `VN` / `SVN` is GPIO 39.
+
+> **ECHO level shifting:** with the HC-SR04 powered from 5V its ECHO output swings to 5 V,
+> which exceeds the ESP32's 3.3 V input rating. Drop it with a divider:
+> `ECHO ──[1 kΩ]──┬── SVP (GPIO 36)`
+> `               └──[2 kΩ]── GND`
 
 ---
 

@@ -65,9 +65,12 @@ def _speak(text):
     if _servos:
         _servos.start_talking()
     try:
-        tts_stream.speak_stream(text)
-    except Exception as e:
-        print("TTS error:", e)
+        for attempt in range(2):
+            try:
+                tts_stream.speak_stream(text)
+                break
+            except Exception as e:
+                print("TTS error attempt", attempt + 1, ":", e)
     finally:
         if _servos:
             _servos.stop_talking()
@@ -118,45 +121,20 @@ def _talk():
     if _servos:
         _servos.neck.write(config.SERVO_NECK_CENTER)
 
-    # LLM-driven tale / song
-    if reply.startswith("[TALE:"):
-        key = reply[6:reply.find("]")]
-        _mic_off()
-        if _servos:
-            _servos.start_talking()
-        try:
-            storyteller.tell("/tales/" + key + ".txt")
-        finally:
-            if _servos:
-                _servos.stop_talking()
-            utime.sleep_ms(300)
-            _mic_on()
-            audio_in.flush(_mic, ms=1500)
-        return
-
-    if reply.startswith("[SING:"):
-        key = reply[6:reply.find("]")]
-        _mic_off()
-        if _servos:
-            _servos.start_talking()
-        try:
-            tts_stream.speak_stream("Зараз заспіваю!")
-            storyteller.tell("/songs/" + key + ".txt")
-        except Exception as e:
-            print("Sing error:", e)
-        finally:
-            if _servos:
-                _servos.stop_talking()
-            utime.sleep_ms(300)
-            _mic_on()
-            audio_in.flush(_mic, ms=1500)
-        return
-
     print("Speaking...")
     if _servos:
         _servos.wave(1)
-    _speak(reply)
-
+    _mic_off()
+    if _servos:
+        _servos.start_talking()
+    try:
+        storyteller.tell_text(reply)
+    finally:
+        if _servos:
+            _servos.stop_talking()
+        utime.sleep_ms(300)
+        _mic_on()
+        audio_in.flush(_mic, ms=1500)
     if _servos:
         _servos.reset()
 
@@ -173,20 +151,18 @@ def _converse(ws, duration_ms=86400000):
         pending = ws.pop_pending()
         if pending:
             if pending[0] == "trigger":
-                web_server.set_status("Слухаю...")
+                web_server.set_status(web_server.S_LISTENING)
                 _talk()
+                ws.ready()
+            elif pending[0] == "stop":
                 ws.ready()
             elif pending[0] == "content":
                 _, kind, key = pending
                 _web_on_content(kind, key, web_server.set_status)
                 ws.ready()
-            elif pending[0] == "dance":
-                web_server.set_status("Танцюю...")
-                _dance()
-                ws.ready()
             elif pending[0] == "disco":
-                web_server.set_status("Диско!")
-                _disco()
+                web_server.set_status(web_server.S_DISCO)
+                _disco(ws)
                 ws.ready()
             elif pending[0] == "stopdance":
                 _stop_dance_flag[0] = True
@@ -215,45 +191,63 @@ def _converse(ws, duration_ms=86400000):
 _SONG_DURATION_MS = 210000
 _stop_dance_flag = [False]
 
-def _run_dance(announce=None):
+def _run_dance(ws):
     _stop_dance_flag[0] = False
-    if announce:
-        _speak(announce)
+    web_server.set_status(web_server.S_DISCO)
     if _motors: _motors.start_dancing()
     if _servos: _servos.start_dancing()
     print("Dancing...")
     deadline = utime.ticks_add(utime.ticks_ms(), _SONG_DURATION_MS)
     try:
-        while utime.ticks_diff(deadline, utime.ticks_ms()) > 0 and not _stop_dance_flag[0]:
+        while utime.ticks_diff(deadline, utime.ticks_ms()) > 0:
+            p = ws.pop_pending()
+            if p and p[0] == "stopdance":
+                break
             utime.sleep_ms(200)
     finally:
         if _motors: _motors.stop_dancing()
         if _servos: _servos.stop_dancing()
+        utime.sleep_ms(300)
+        _mic_off()
+        _mic_on()
+        audio_in.flush(_mic, ms=1000)
+        # drain any stale pending actions accumulated during dance
+        for _ in range(5):
+            ws.pop_pending()
         print("Dance done")
 
-def _dance():
-    _run_dance()
-
-def _disco():
+def _disco(ws):
+    _run_dance(ws)
     try:
-        announce, _ = ai_client.chat(
-            "Ти Валлі — скажи одне смішне речення щоб оголосити початок дискотеки. Без тегів.",
+        outro, _ = ai_client.chat(
+            "Ти Валлі — щойно станцював. Запитай як тобі вдалися танцювальні рухи. Одне коротке речення, без тегів.",
             []
         )
     except Exception:
-        announce = "Увага! Починаємо диско!"
-    _run_dance(announce=announce)
+        outro = "Ну як тобі мої танцювальні рухи?"
+    _speak(outro)
 
 
 # ── web handlers ─────────────────────────────────────────────────────────────
 def _web_on_content(kind, key, status_fn):
-    path = "/" + kind + "s/" + key + ".txt"
-    status_fn("Розповідаю..." if kind == "tale" else "Співаю...")
+    prompts = {
+        ("tale", "sirko"):          "Розкажи казку про собаку Сірка повністю.",
+        ("tale", "kolobok"):        "Розкажи казку Колобок повністю.",
+        ("tale", "ivasyk"):         "Розкажи казку Івасик-Телесик повністю.",
+        ("song", "smarahdove_nebo"):"Заспівай пісню Смарагдове небо повністю.",
+    }
+    prompt = prompts.get((kind, key), "Розкажи щось цікаве.")
+    status_fn(web_server.S_TALE if kind == "tale" else web_server.S_SONG)
+    try:
+        reply, _ = ai_client.chat(prompt, [])
+    except Exception as e:
+        print("LLM error:", e)
+        return
     _mic_off()
     if _servos:
         _servos.start_talking()
     try:
-        storyteller.tell(path)
+        storyteller.tell_text(reply)
     finally:
         if _servos:
             _servos.stop_talking()
@@ -272,7 +266,7 @@ def main():
     print("Web UI: http://" + ip)
 
     if _servos:
-        _servos.wave(2)
+        _servos.calibrate()
 
     _ws = web_server.WebServer(_motors, None, None, servos=_servos)
     _ws.start()

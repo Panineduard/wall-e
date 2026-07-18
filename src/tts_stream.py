@@ -95,7 +95,7 @@ def speak_stream(text):
         _addr = socket.getaddrinfo(_HOST, _PORT)[0][-1]
     print("[TTS] connecting...")
     raw = socket.socket()
-    raw.settimeout(30)
+    raw.settimeout(15)
     raw.connect(_addr)
     print("[TTS] ssl...")
     sock = ssl.wrap_socket(raw, server_hostname=_HOST)

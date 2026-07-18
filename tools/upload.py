@@ -65,7 +65,7 @@ def main():
         total_all += 1
 
     # static/ → /static/
-    ok, n = upload_dir(port, os.path.join(ROOT, "static"), "/static", [".html", ".css", ".js", ".mp3"])
+    ok, n = upload_dir(port, os.path.join(ROOT, "static"), "/static", [".html", ".css", ".js"])
     total_ok += ok; total_all += n
 
     # content/tales/ → /tales/

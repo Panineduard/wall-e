@@ -37,13 +37,13 @@ class Motors:
 
     def turn_left(self, speed=None):
         s = speed or config.MOTOR_SPEED_TURN
-        self._right(s, True)
-        self._left(s, False)
+        self._right(s, False)
+        self._left(s, True)
 
     def turn_right(self, speed=None):
         s = speed or config.MOTOR_SPEED_TURN
-        self._right(s, False)
-        self._left(s, True)
+        self._right(s, True)
+        self._left(s, False)
 
     def stop(self):
         self._r_in1.value(0)
@@ -54,21 +54,34 @@ class Motors:
         self._l_en.duty(0)
 
     def _dance_loop(self, stop_flag):
-        s = config.MOTOR_SPEED_TURN
-        sf = config.MOTOR_SPEED_FULL
+        s = config.MOTOR_SPEED_DANCE
+        # (spd, right_fwd, left_fwd, ms) — spd=0 means stop motors for that duration
         steps = [
-            (s,  True,  False, 350),   # spin left
-            (s,  False, True,  350),   # spin right
-            (sf, True,  True,  250),   # forward
-            (sf, False, False, 250),   # backward
-            (s,  True,  False, 350),   # spin left
-            (s,  False, True,  350),   # spin right
+            (s, True,  False, 400),
+            (0, False, False,  80),
+            (s, False, True,  400),
+            (0, False, False,  80),
+            (s, True,  True,  300),
+            (0, False, False,  80),
+            (s, False, False, 300),
+            (0, False, False,  80),
+            (s, True,  False, 400),
+            (0, False, False,  80),
+            (s, False, True,  400),
+            (0, False, False,  80),
+            (s, True,  False, 400),
+            (0, False, False,  80),
+            (s, False, True,  400),
+            (0, False, False,  80),
         ]
         i = 0
         while not stop_flag[0]:
             spd, rf, lf, ms = steps[i % len(steps)]
-            self._right(spd, rf)
-            self._left(spd, lf)
+            if spd == 0:
+                self.stop()
+            else:
+                self._right(spd, rf)
+                self._left(spd, lf)
             utime.sleep_ms(ms)
             i += 1
         self.stop()

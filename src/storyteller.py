@@ -1,6 +1,14 @@
 import tts_stream
 import gc
 
+_cancel = [False]
+
+def cancel():
+    _cancel[0] = True
+
+def reset():
+    _cancel[0] = False
+
 def _sentences(text):
     text = text.replace("...", "…")
     buf = ""
@@ -37,6 +45,25 @@ def _tts_chunks(text, max_chars=700):
         yield chunk.strip()
 
 
+def tell_text(text):
+    reset()
+    for chunk in _tts_chunks(text):
+        if _cancel[0]:
+            print("Storyteller: cancelled")
+            return False
+        print("TTS chunk:", len(chunk), "chars")
+        for attempt in range(3):
+            gc.collect()
+            try:
+                tts_stream.speak_stream(chunk)
+                break
+            except Exception as e:
+                print("TTS error (attempt", attempt + 1, "):", e)
+                if attempt == 2:
+                    return False
+    return True
+
+
 def tell(path):
     print("Storyteller: reading", path)
     try:
@@ -46,7 +73,11 @@ def tell(path):
         print("File not found:", path)
         return False
 
+    reset()
     for i, chunk in enumerate(_tts_chunks(text)):
+        if _cancel[0]:
+            print("Storyteller: cancelled")
+            return False
         print("TTS chunk:", len(chunk), "chars")
         for attempt in range(3):
             gc.collect()
