@@ -12,7 +12,7 @@ A MicroPython-powered Wall-E robot that listens, thinks, and talks using cloud A
 | L298N dual motor driver | Track motors (left + right) |
 | 2× servo motors | Hands (left + right) |
 | Servo motor | Neck / head pan |
-| HC-SR04 ultrasonic sensor | Obstacle avoidance |
+| HC-SR04 ultrasonic sensor | Mounted on the head — obstacle avoidance + follow mode |
 
 ## AI Pipeline
 
@@ -46,6 +46,7 @@ wall-e/
 │   ├── motors.py         # L298N PWM track control
 │   ├── servos.py         # Hand + neck servos
 │   ├── distance.py       # HC-SR04 distance measurement
+│   ├── follow.py         # Follow mode — head sweep for bearing, tracks to steer
 │   ├── audio_in.py       # I2S mic → PCM capture → WAV bytes
 │   ├── audio_out.py      # WAV bytes → I2S → MAX98357
 │   └── ai_client.py      # Whisper STT + GPT-4o + OpenAI TTS
@@ -67,6 +68,23 @@ wall-e/
 | GND | 0 V | all modules — any GND pin, they are all shared |
 
 > All GND pins on the board are internally connected. One GND pin per module is enough; you do not need a separate GND for each one.
+
+> **Motor supply is separate.** The L298N motor rail (VS/12V terminal) wants its own pack —
+> 7.4 V (2S LiPo) or 6×AA — with grounds tied together. The L298N drops ~2 V across its
+> H-bridge, so **the motors always see supply minus ~2 V**: a 5 V USB bank leaves ~3 V at
+> the motor, which is not enough to move loaded tracks.
+
+**If the tracks buzz but barely move**, work through these in order:
+
+1. **Measure the voltage at the motor terminals while it is trying to move**, not at rest.
+   A sagging reading means the supply cannot deliver the stall current.
+2. **Raise `MOTOR_SPEED_DANCE` / `FOLLOW_SPEED`.** Duty below roughly 40 % of 1023 often
+   cannot break static friction at all.
+3. **Check `MOTOR_KICK_MS`.** Every move starts with a full-power `MOTOR_SPEED_KICK`
+   pulse to break friction. Set it to `0` to disable.
+4. **If the ESP32 browns out or reboots when the motors start**, the two are sharing a
+   supply and the kick pulse is sagging the rail. Split the supplies, or lower
+   `MOTOR_SPEED_KICK`.
 
 ---
 
@@ -155,6 +173,45 @@ Connect your speaker (4 Ω or 8 Ω) to the amp's **+** and **−** output termin
 
 ---
 
+### Follow Mode
+
+`ENABLE_DISTANCE` + `ENABLE_FOLLOW` put a **🎯 Слідкуй за мною** toggle in the web UI.
+Follow mode stays off until you press it — Wall-E never starts chasing on his own. On
+switch-on he announces «Йду тебе шукати!» (`FOLLOW_GREETING`) and begins searching.
+Tunables live in `config.py` (`FOLLOW_*`).
+
+**Direction comes from turning the head.** The HC-SR04 rides on the neck and reads
+straight ahead only, so left/right is recovered by panning: Wall-E sweeps the neck across
+`FOLLOW_SCAN_ANGLES`, takes the nearest hit as the bearing to you, keeps the head aimed
+there, then pivots the tracks until the head is back near centre — head finds you, body
+turns to follow.
+
+Because neighbouring sweep angles usually both see you at nearly the same range, the
+bearing is the *average* of every angle that sees you (within `FOLLOW_GROUP_CM`), not the
+single closest reading. Taking the closest alone lands on an arbitrary edge of the target
+and loses the left/right information when two angles tie.
+
+How it behaves:
+
+- Sweeps one angle per main-loop tick, so the button and web UI stay responsive.
+- Once locked, re-aims the head every `FOLLOW_RECHECK_N` ticks by probing
+  ±`FOLLOW_SCAN_STEP` either side of the current aim.
+- Pivots the body when the head is more than `FOLLOW_CENTER_DEG` off centre.
+  `FOLLOW_TURN_DEG` is how much head offset one `FOLLOW_TURN_MS` burst buys back — it only
+  needs to be approximately right, the loop converges either way.
+- Holds `FOLLOW_TARGET_CM` with a `FOLLOW_DEADBAND_CM` dead zone so he doesn't twitch.
+- Always retreats below `FOLLOW_MIN_CM`, whatever else is going on.
+- Goes back to sweeping after the target has been missing for `FOLLOW_LOST_MS`.
+- Yields to the web UI drive buttons for `FOLLOW_MANUAL_MS` after each command.
+- Never drives while nothing is in range — no target means keep sweeping, not move.
+
+**Follow mode replaces obstacle avoidance** — the two contradict each other, since `_avoid()`
+retreats from anything within `DIST_OBSTACLE_CM` while follow mode wants to sit at
+`FOLLOW_TARGET_CM`. `FOLLOW_MIN_CM` serves as the collision floor instead. Set
+`ENABLE_FOLLOW = False` to get avoidance back.
+
+---
+
 ### Trigger Button
 
 The built-in **BOOT button** (GPIO 0) is used as the talk trigger — no extra wiring needed.
@@ -205,6 +262,7 @@ Edit `src/config.py`:
 ENABLE_MOTORS   = False   # set True when L298N is wired
 ENABLE_SERVOS   = False   # set True when servos are wired
 ENABLE_DISTANCE = False   # set True when HC-SR04 is wired
+ENABLE_FOLLOW   = False   # follow mode — needs DISTANCE + MOTORS, see above
 ```
 
 ### 5. Upload source files

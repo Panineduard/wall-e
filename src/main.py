@@ -26,6 +26,11 @@ else:
 if config.ENABLE_DISTANCE:
     import distance
 
+_follower = None
+if config.ENABLE_DISTANCE and config.ENABLE_FOLLOW and _motors:
+    import follow
+    _follower = follow.Follower(_motors, _servos)
+
 _button  = Pin(config.BUTTON_PIN, Pin.IN, Pin.PULL_UP)
 _history = []
 _mic     = None   # global mic — deinited during playback, reinited after
@@ -55,6 +60,20 @@ def _avoid():
     _motors.turn_right()
     utime.sleep_ms(500)
     _motors.stop()
+
+
+def _set_follow(on):
+    """Web UI toggled follow mode. Announces himself before starting the hunt."""
+    if not _follower:
+        return
+    web_server.set_follow(on)
+    if on:
+        _speak(config.FOLLOW_GREETING)
+        _follower.start()
+        print("Follow: on")
+    else:
+        _follower.stop()
+        print("Follow: off")
 
 
 def _speak(text):
@@ -153,6 +172,8 @@ def _converse(ws, duration_ms=86400000):
             if pending[0] == "trigger":
                 web_server.set_status(web_server.S_LISTENING)
                 _talk()
+                if _follower:
+                    _follower.pause()
                 ws.ready()
             elif pending[0] == "stop":
                 ws.ready()
@@ -166,8 +187,18 @@ def _converse(ws, duration_ms=86400000):
                 ws.ready()
             elif pending[0] == "stopdance":
                 _stop_dance_flag[0] = True
+            elif pending[0] == "follow":
+                _set_follow(pending[1])
+                ws.ready()
 
-        if config.ENABLE_DISTANCE and distance.is_obstacle():
+        if _follower and _follower.active:
+            # let the web UI drive without follow mode fighting the controls
+            if web_server.manual_drive_recent(config.FOLLOW_MANUAL_MS):
+                _follower.pause()
+            else:
+                # no `continue` — pulses are short, so keep polling the button
+                _follower.update()
+        elif not _follower and config.ENABLE_DISTANCE and distance.is_obstacle():
             _avoid()
             continue
 
@@ -177,6 +208,8 @@ def _converse(ws, duration_ms=86400000):
                 while _button.value() == 0:
                     utime.sleep_ms(10)
                 _talk()
+                if _follower:
+                    _follower.pause()
                 ws.ready()
 
         utime.sleep_ms(50)

@@ -2,9 +2,12 @@ import socket
 import select
 import ujson
 import _thread
+import utime
 
 _HTML_PATH = "/static/index.html"
 _status = "READY"
+_follow = False         # follow mode on/off — mirrored to the UI toggle
+_last_manual = [None]   # ticks_ms of the last manual drive command
 
 # Status enum
 S_READY      = "READY"
@@ -20,6 +23,17 @@ S_ANNOUNCE   = "ANNOUNCE"
 def set_status(text):
     global _status
     _status = text
+
+
+def set_follow(on):
+    global _follow
+    _follow = bool(on)
+
+
+def manual_drive_recent(within_ms):
+    """True if the web UI drove the motors within the last `within_ms`."""
+    t = _last_manual[0]
+    return t is not None and utime.ticks_diff(utime.ticks_ms(), t) < within_ms
 
 
 class WebServer:
@@ -85,7 +99,13 @@ class WebServer:
                 self._serve_file(conn, _HTML_PATH, "text/html; charset=utf-8")
 
             elif path == "/status":
-                self._json(conn, {"status": _status})
+                self._json(conn, {"status": _status, "follow": _follow})
+
+            elif path.startswith("/follow"):
+                on = self._param(path, "on") == "1"
+                self._json(conn, {"ok": True, "follow": on})
+                # main loop owns the follower — it speaks before switching on
+                self._set_pending(("follow", on), force=True)
 
             elif path == "/listen":
                 self._json(conn, {"ok": True})
@@ -139,6 +159,7 @@ class WebServer:
 
             elif path.startswith("/motor"):
                 action = self._param(path, "action")
+                _last_manual[0] = utime.ticks_ms()
                 if self._motors:
                     if action == "forward":
                         self._motors.forward()

@@ -95,6 +95,11 @@ h1 { font-size: 1.5rem; color: #f5c518; }
   <button class="mv" style="width:64px;height:64px" onpointerdown="doHead('right')" onpointerup="doHead('center')">→</button>
 </div>
 
+<div class="label">Слідкування</div>
+<div class="btn-grid">
+  <button class="cbtn" id="follow-btn" onclick="toggleFollow()">🎯 Слідкуй за мною</button>
+</div>
+
 <div class="label">Рух</div>
 <div id="dpad">
   <div></div>
@@ -211,6 +216,23 @@ function doServo(side, angle) {
 
 function doHead(dir) { get('/head?dir=' + dir, 'Голова ' + dir, null); }
 
+// Follow is a sticky mode, not a one-shot action — it stays lit until switched
+// off, so it deliberately bypasses setActive().
+var _follow = false;
+
+function setFollowBtn(on) {
+  _follow = on;
+  var b = document.getElementById('follow-btn');
+  if (on) b.classList.add('active'); else b.classList.remove('active');
+  b.textContent = on ? '🎯 Слідкую — стоп' : '🎯 Слідкуй за мною';
+}
+
+function toggleFollow() {
+  var on = !_follow;
+  setFollowBtn(on);
+  get('/follow?on=' + (on ? 1 : 0), on ? 'Слідкую за тобою' : 'Слідкування вимкнено', null);
+}
+
 function doTalk() {
   var btn = document.getElementById('talk-btn');
   setActive(btn);
@@ -247,6 +269,8 @@ function _poll() {
       var labels = {READY:'Готово', LISTENING:'Слухаю...', THINKING:'Думаю...', SPEAKING:'Говорю...', TALE:'Розповідаю...', SONG:'Співаю...', DISCO:'Диско!', ANNOUNCE:'Оголошую...'};
       var label = labels[d.status] || d.status;
       setStatus(label, d.status !== 'READY');
+      // board is the source of truth — resyncs the toggle after a reload
+      if (typeof d.follow === 'boolean' && d.follow !== _follow) setFollowBtn(d.follow);
       if (_dancing) dbg('status:[' + d.status + '] paused:' + _danceAudio.paused);
       if (_dancing && d.status === 'DISCO' && _danceAudio.paused) {
         dbg('DISCO · resuming audio');

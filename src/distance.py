@@ -17,6 +17,20 @@ def read_cm():
         return None  # timeout — nothing detected
     return duration * 0.0171  # µs → cm  (speed of sound / 2)
 
+def read_cm_median(samples=3):
+    """Median of a few pings — the HC-SR04 throws occasional wild readings."""
+    vals = []
+    for i in range(samples):
+        d = read_cm()
+        if d is not None:
+            vals.append(d)
+        if i < samples - 1:
+            utime.sleep_ms(config.DIST_SETTLE_MS)
+    if not vals:
+        return None
+    vals.sort()
+    return vals[len(vals) // 2]
+
 def is_obstacle():
     dist = read_cm()
     return dist is not None and dist < config.DIST_OBSTACLE_CM
