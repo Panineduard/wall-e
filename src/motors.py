@@ -1,38 +1,47 @@
-from machine import Pin, PWM
+from machine import Pin
 import utime
 import _thread
 import config
 
 
+# There is no speed control. A track is moving or it is not.
+#
+# The enable pin is held HIGH the whole time the board is powered — the same
+# state the L298N sits in when you fit its ENA/ENB jumper, and the same reason
+# the motors run flat out for a moment at power-on before software touches
+# anything. That is the speed this robot is supposed to have, so nothing is
+# allowed between it and the motor: no PWM, no duty, no ramp, no slider.
+#
+# Direction and movement come from the two direction pins alone:
+#     IN1=1 IN2=0  forward        IN1=0 IN2=1  reverse
+#     IN1=0 IN2=0  stop (coast)
 class Track:
-    """One side's motor: two direction pins and a PWM enable.
-
-    Remembers its own duty and direction so a ramp can start from where the
-    track actually is rather than assuming it was stopped.
-    """
+    """One side's motor: two direction pins, and an enable pin held HIGH."""
 
     def __init__(self, in_a, in_b, en):
         self._a  = Pin(in_a, Pin.OUT)
         self._b  = Pin(in_b, Pin.OUT)
-        self._en = PWM(Pin(en), freq=config.MOTOR_PWM_FREQ)
-        self.duty = 0
-        self.fwd  = True
+        self._en = Pin(en, Pin.OUT)
+        self._en.value(1)       # HIGH now and for good — never touched again
+        self.moving = False
+        self.fwd    = True
         self.stop()
 
-    def set(self, duty, fwd):
-        """Step straight to a duty — no ramp. Use Motors.drive() normally."""
-        duty = max(0, min(1023, int(duty)))
-        self._a.value(1 if fwd else 0)
-        self._b.value(0 if fwd else 1)
-        self._en.duty(duty)
-        self.duty = duty
-        self.fwd  = fwd
+    def set(self, moving, fwd):
+        """Drive or coast. Use Motors.drive() normally."""
+        if moving:
+            self._a.value(1 if fwd else 0)
+            self._b.value(0 if fwd else 1)
+        else:
+            self._a.value(0)
+            self._b.value(0)
+        self.moving = bool(moving)
+        self.fwd    = fwd
 
     def stop(self):
         self._a.value(0)
         self._b.value(0)
-        self._en.duty(0)
-        self.duty = 0
+        self.moving = False
 
 
 class Motors:
@@ -43,96 +52,41 @@ class Motors:
         self._stop_dance = [True]
 
     # ── core drive ───────────────────────────────────────────────────────────
-    def drive(self, rd, rf, ld, lf, ramp_ms=None):
-        """Ease both tracks to their target duties. Returns ms consumed.
+    def drive(self, r_on, rf, l_on, lf):
+        """Set both tracks moving or stopped, immediately.
 
-        Stepping straight to a duty pulls the entire current swing in one go;
-        that cliff is what browns out a supply shared with the ESP32. The ramp
-        spreads it over MOTOR_RAMP_MS, and both tracks move together so the
-        robot does not veer on the way up.
-
-        Reversing a track that is still spinning eases it down to zero first —
-        slamming full forward into full reverse is the harshest draw there is,
-        and hard on the H-bridge besides.
+        `r_on`/`l_on` are true/false, not speeds — a track runs at whatever the
+        motors are capable of or it coasts. Returns 0, kept so callers timing a
+        burst do not need to special-case a start-up cost that no longer exists.
         """
-        ms    = config.MOTOR_RAMP_MS if ramp_ms is None else ramp_ms
-        steps = config.MOTOR_RAMP_STEPS
-        used  = 0
+        # A track that is spinning must not be slammed into reverse: flipping
+        # the direction pins while it still has momentum shorts the motor's
+        # back-EMF through the bridge. Coasting first costs no time and avoids
+        # it. This is the one thing left between a button and the motor, and it
+        # is not a speed limit — both pins simply go low for an instant.
+        if (self.right.moving and rf != self.right.fwd) or \
+           (self.left.moving  and lf != self.left.fwd):
+            self.right.stop()
+            self.left.stop()
 
-        # direction flip while moving — ramp down before changing direction
-        flip_r = self.right.duty and rf != self.right.fwd
-        flip_l = self.left.duty  and lf != self.left.fwd
-        if flip_r or flip_l:
-            used += self._ramp(0 if flip_r else self.right.duty, self.right.fwd,
-                               0 if flip_l else self.left.duty,  self.left.fwd,
-                               ms, steps)
-
-        # from rest, climb past the target to break static friction
-        peak_r = rd
-        peak_l = ld
-        if config.MOTOR_BREAKAWAY:
-            if rd and not self.right.duty:
-                peak_r = max(rd, config.MOTOR_BREAKAWAY)
-            if ld and not self.left.duty:
-                peak_l = max(ld, config.MOTOR_BREAKAWAY)
-
-        used += self._ramp(peak_r, rf, peak_l, lf, ms, steps)
-        if peak_r != rd or peak_l != ld:
-            # Hold the kick. The ramp only reaches the breakaway duty on its
-            # final step, so dropping straight back to the target gave it one
-            # step interval at full torque — enough on a hard floor, not enough
-            # to break a track loose on carpet.
-            if config.MOTOR_KICK_MS > 0:
-                utime.sleep_ms(config.MOTOR_KICK_MS)
-                used += config.MOTOR_KICK_MS
-            self.right.set(rd, rf)      # ease back off the breakaway overshoot
-            self.left.set(ld, lf)
-        return used
-
-    def _ramp(self, r_target, rf, l_target, lf, ms, steps):
-        r0, l0 = self.right.duty, self.left.duty
-
-        # Starting from rest, begin the ramp at MOTOR_MIN_DUTY rather than 0.
-        # Below that a loaded track only buzzes and draws stall current, so a
-        # ramp from 0 spends its first half going nowhere — which is most of
-        # why starting on a soft surface failed. Only applies on the way up;
-        # ramp-downs and reversals still ease all the way to 0.
-        floor = config.MOTOR_MIN_DUTY
-        if floor:
-            if r_target and not r0:
-                r0 = min(floor, r_target)
-            if l_target and not l0:
-                l0 = min(floor, l_target)
-
-        if ms <= 0 or steps <= 1 or (r0 == r_target and l0 == l_target):
-            self.right.set(r_target, rf)
-            self.left.set(l_target, lf)
-            return 0
-        dt = ms // steps
-        for i in range(1, steps + 1):
-            self.right.set(r0 + (r_target - r0) * i // steps, rf)
-            self.left.set(l0 + (l_target - l0) * i // steps, lf)
-            utime.sleep_ms(dt)
-        return dt * steps
+        self.right.set(r_on, rf)
+        self.left.set(l_on, lf)
+        return 0
 
     # ── named moves ──────────────────────────────────────────────────────────
-    # Each returns the milliseconds the ramp consumed, so callers driving in
-    # short bursts can subtract it and keep the burst the length they meant.
-    def forward(self, speed=None, ramp_ms=None):
-        s = speed or config.MOTOR_SPEED_FULL
-        return self.drive(s, True, s, True, ramp_ms)
+    # No speed argument: there is no speed to give. Every move runs the tracks
+    # as fast as the motors go, which is the whole point.
+    def forward(self):
+        return self.drive(True, True, True, True)
 
-    def backward(self, speed=None, ramp_ms=None):
-        s = speed or config.MOTOR_SPEED_FULL
-        return self.drive(s, False, s, False, ramp_ms)
+    def backward(self):
+        return self.drive(True, False, True, False)
 
-    def turn_left(self, speed=None, ramp_ms=None):
-        s = speed or config.MOTOR_SPEED_TURN
-        return self.drive(s, False, s, True, ramp_ms)
+    def turn_left(self):
+        return self.drive(True, False, True, True)
 
-    def turn_right(self, speed=None, ramp_ms=None):
-        s = speed or config.MOTOR_SPEED_TURN
-        return self.drive(s, True, s, False, ramp_ms)
+    def turn_right(self):
+        return self.drive(True, True, True, False)
 
     def stop(self):
         self.right.stop()
@@ -140,58 +94,63 @@ class Motors:
 
     # ── dance ────────────────────────────────────────────────────────────────
     def _dance_loop(self, stop_flag):
-        s = config.MOTOR_SPEED_DANCE
-        h = s * 2 // 3   # slower track, for wide sweeping arcs
-        # (right_duty, right_fwd, left_duty, left_fwd, ms)
-        # Per-track duty so one track can idle (pivot on it) or run slower (arc).
-        # Both duties 0 = pause. drive() ramps into every step, so keep steps
-        # comfortably longer than MOTOR_RAMP_MS.
+        # (right_on, right_fwd, left_on, left_fwd, ms)
+        # 1/0 is whether that track runs at all — there is no speed to vary, so
+        # the choreography is made of direction, which track moves, and timing.
+        # Both tracks 0 = pause. Every step is at full speed from the first
+        # millisecond, so the times below are the whole of the movement; they
+        # are shorter than they used to be because nothing is spin-up any more.
         steps = [
             # --- classic spin right, spin left ---
-            (s, True,  s, False, 400),
+            (1, True,  1, False, 400),
             (0, False, 0, False,  80),
-            (s, False, s, True,  400),
+            (1, False, 1, True,  400),
             (0, False, 0, False,  80),
             # --- shimmy: fast little alternating pivots ---
-            (s, True,  s, False, 170),
-            (s, False, s, True,  170),
-            (s, True,  s, False, 170),
-            (s, False, s, True,  170),
+            (1, True,  1, False, 170),
+            (1, False, 1, True,  170),
+            (1, True,  1, False, 170),
+            (1, False, 1, True,  170),
             (0, False, 0, False, 100),
             # --- bounce: forward / back on the spot ---
-            (s, True,  s, True,  300),
-            (s, False, s, False, 300),
-            (s, True,  s, True,  300),
-            (s, False, s, False, 300),
+            (1, True,  1, True,  300),
+            (1, False, 1, False, 300),
+            (1, True,  1, True,  300),
+            (1, False, 1, False, 300),
             (0, False, 0, False, 100),
             # --- one-track pivots: swing round on alternate tracks ---
-            (s, True,  0, False, 350),
+            (1, True,  0, False, 350),
             (0, False, 0, False,  70),
-            (0, False, s, True,  350),
+            (0, False, 1, True,  350),
             (0, False, 0, False,  70),
-            (s, False, 0, False, 350),
+            (1, False, 0, False, 350),
             (0, False, 0, False,  70),
-            (0, False, s, False, 350),
+            (0, False, 1, False, 350),
             (0, False, 0, False, 100),
-            # --- wide arcs: one track slower than the other ---
-            (s, True,  h, True,  450),
-            (h, True,  s, True,  450),
-            (s, False, h, False, 400),
-            (h, False, s, False, 400),
+            # --- weave: short alternating one-track bursts, drifting forward.
+            # This used to be wide arcs done by running one track slower, which
+            # needed a speed the hardware no longer offers. Alternating which
+            # track drives gives the same swinging look out of on/off alone.
+            (1, True,  0, False, 140),
+            (0, False, 1, True,  140),
+            (1, True,  0, False, 140),
+            (0, False, 1, True,  140),
+            (1, False, 0, False, 140),
+            (0, False, 1, False, 140),
             (0, False, 0, False, 100),
             # --- stutter step: three quick nudges forward, then back ---
-            (s, True,  s, True,  160),
+            (1, True,  1, True,  160),
             (0, False, 0, False,  90),
-            (s, True,  s, True,  160),
+            (1, True,  1, True,  160),
             (0, False, 0, False,  90),
-            (s, True,  s, True,  160),
+            (1, True,  1, True,  160),
             (0, False, 0, False,  90),
-            (s, False, s, False, 420),
+            (1, False, 1, False, 420),
             (0, False, 0, False, 120),
             # --- big finish: long spin each way ---
-            (s, True,  s, False, 900),
+            (1, True,  1, False, 900),
             (0, False, 0, False, 150),
-            (s, False, s, True,  900),
+            (1, False, 1, True,  900),
             (0, False, 0, False, 200),
         ]
         i = 0

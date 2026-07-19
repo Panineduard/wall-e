@@ -342,9 +342,9 @@ body {
     <div class="label">РУХ</div>
     <div class="speedrow">
       <span class="speedcap">ШВИДКІСТЬ</span>
-      <input id="speed" type="range" min="30" max="100" step="5" value="78"
+      <input id="speed" type="range" min="0" max="100" step="5" value="100"
              aria-label="Швидкість руху">
-      <span id="speed-val" class="speedval">78%</span>
+      <span id="speed-val" class="speedval">100%</span>
     </div>
     <div id="dpad">
       <div></div>
@@ -470,8 +470,15 @@ function toggleFollow() {
 // still stops the tracks instead of leaving them running.
 var LABELS = { forward:'Вперед', backward:'Назад', left:'Ліво', right:'Право', stop:'Стоп' };
 
+// Every drive command carries the current slider position, so the board never
+// has to have received an earlier /speed call for the speed to be right.
+function motorUrl(action) {
+  if (action === 'stop') return '/motor?action=stop';
+  return '/motor?action=' + action + '&speed=' + _speedEl.value;
+}
+
 function drive(btn, action) {
-  req('/motor?action=' + action, LABELS[action] || action);
+  req(motorUrl(action), LABELS[action] || action);
 }
 
 // ── speed ────────────────────────────────────────────────────────────────────
@@ -487,10 +494,21 @@ _speedEl.addEventListener('input', function() {
   _speedDragging = true;
   _showSpeed(_speedEl.value);
 });
+// The board echoes the duty it actually stored, and that goes in the log —
+// a percentage on its own can't tell you whether anything changed.
 _speedEl.addEventListener('change', function() {
   _speedDragging = false;
   _showSpeed(_speedEl.value);
-  req('/speed?value=' + _speedEl.value, 'Швидкість ' + _speedEl.value + '%');
+  var pct = _speedEl.value;
+  var xhr = new XMLHttpRequest();
+  xhr.open('GET', BASE + '/speed?value=' + pct, true);
+  xhr.onload = function() {
+    var duty = '?';
+    try { duty = JSON.parse(xhr.responseText).duty; } catch (e) {}
+    log('▶ Швидкість ' + pct + '% (duty ' + duty + ')');
+  };
+  xhr.onerror = function() { log('✗ /speed', false); };
+  xhr.send();
 });
 
 // wire up every hold control once the DOM exists
@@ -500,8 +518,8 @@ _speedEl.addEventListener('change', function() {
     (function(el) {
       var dir = el.getAttribute('data-dir');
       bindHold(el,
-        function() { req('/motor?action=' + dir, LABELS[dir] || dir); },
-        function() { req('/motor?action=stop', null); });
+        function() { req(motorUrl(dir), LABELS[dir] || dir); },
+        function() { req(motorUrl('stop'), null); });
     })(pad[i]);
   }
   bindHold(document.getElementById('head-left'),
@@ -568,10 +586,14 @@ function _poll() {
       setMic(d.status === 'LISTENING');
       // the board is the source of truth — resyncs the toggle after a reload
       if (typeof d.follow === 'boolean' && d.follow !== _follow) setFollowBtn(d.follow);
-      // likewise the speed, but never yank the slider out from under a drag
-      if (typeof d.speed === 'number' && !_speedDragging) {
+      // Likewise the speed, but never yank the slider out from under a drag —
+      // and ignore drift within one step. Percent→duty→percent rounds down, so
+      // 25% comes back as 24% and the poll would otherwise nudge the slider
+      // backwards a step every three seconds.
+      if (typeof d.speed === 'number' && !_speedDragging &&
+          Math.abs(d.speed - _speedEl.value) > 5) {
         _speedEl.value = d.speed;
-        _showSpeed(d.speed);
+        _showSpeed(_speedEl.value);
       }
       // the board decides whether it can listen (config.ENABLE_MIC). Starts
       // hidden in the markup, so an older board that sends no `mic` field

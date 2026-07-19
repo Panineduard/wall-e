@@ -11,22 +11,7 @@ _follow = False         # follow mode on/off — mirrored to the UI toggle
 _last_manual = [None]   # ticks_ms of the last manual drive command
 _driving = [None]       # direction the web UI is currently holding, or None
 _last_cm = [None]       # most recent distance reading, published to the UI
-_speed   = [None]       # UI speed override, duty 0–1023; None = config default
-
-
-def _speeds():
-    """(drive_duty, turn_duty) for manual driving.
-
-    The UI slider overrides the config default when set. Turn duty keeps the
-    config's turn/full ratio so pivots stay proportionate at any speed, and is
-    floored at MOTOR_MIN_DUTY so a low slider setting still turns rather than
-    just buzzing.
-    """
-    full = _speed[0]
-    if full is None:
-        return config.MOTOR_SPEED_FULL, config.MOTOR_SPEED_TURN
-    turn = full * config.MOTOR_SPEED_TURN // config.MOTOR_SPEED_FULL
-    return full, max(turn, config.MOTOR_MIN_DUTY)
+# No speed state: the tracks move or they do not.
 
 # Status enum
 S_READY      = "READY"
@@ -134,7 +119,6 @@ class WebServer:
             elif path == "/status":
                 self._json(conn, {"status": _status, "follow": _follow,
                                   "cm": -1 if _last_cm[0] is None else _last_cm[0],
-                                  "speed": _speeds()[0] * 100 // 1023,
                                   "mic": config.ENABLE_MIC})
 
             elif path.startswith("/follow"):
@@ -206,15 +190,9 @@ class WebServer:
                 self._json(conn, {"ok": True})
 
             elif path.startswith("/speed"):
-                # Slider sends a percentage; store it as duty. Clamped at the
-                # bottom to MOTOR_MIN_DUTY — below that the tracks buzz without
-                # moving, and a slider position that does nothing reads as a
-                # broken robot rather than a slow one.
-                pct = int(self._param(path, "value") or 0)
-                pct = max(0, min(100, pct))
-                duty = max(pct * 1023 // 100, config.MOTOR_MIN_DUTY)
-                _speed[0] = duty
-                self._json(conn, {"ok": True, "speed": duty * 100 // 1023})
+                # Gone. Answered rather than 404'd only so an old cached UI does
+                # not error on it; there is nothing behind it any more.
+                self._json(conn, {"ok": True})
 
             elif path.startswith("/motor"):
                 action = self._param(path, "action")
@@ -224,14 +202,18 @@ class WebServer:
                 # the main loop while forward is held, rather than as a
                 # pre-flight check that refuses to start on one bad ping.
                 _driving[0] = None if action == "stop" else action
+
+                # Any `speed` param on the command is ignored — the tracks have
+                # one speed and it is whatever the motors can manage.
+
                 if self._motors:
-                    fwd_duty, turn_duty = _speeds()
+                    print("[WEB] motor", action)
                     if action == "forward":
-                        self._motors.forward(fwd_duty)
+                        self._motors.forward()
                         if self._servos: self._servos.start_driving()
-                    elif action == "backward": self._motors.backward(fwd_duty)
-                    elif action == "left":     self._motors.turn_left(turn_duty)
-                    elif action == "right":    self._motors.turn_right(turn_duty)
+                    elif action == "backward": self._motors.backward()
+                    elif action == "left":     self._motors.turn_left()
+                    elif action == "right":    self._motors.turn_right()
                     elif action == "stop":
                         self._motors.stop()
                         if self._servos: self._servos.stop_driving()

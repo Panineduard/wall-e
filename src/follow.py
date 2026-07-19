@@ -151,12 +151,10 @@ class Follower:
         off = self._angle - config.SERVO_NECK_CENTER
         if abs(off) > config.FOLLOW_CENTER_DEG:
             if off > 0:
-                self._motors.turn_left(config.FOLLOW_TURN_SPEED,
-                                       ramp_ms=config.FOLLOW_RAMP_MS)
+                self._motors.turn_left()
                 give_back = -config.FOLLOW_TURN_DEG
             else:
-                self._motors.turn_right(config.FOLLOW_TURN_SPEED,
-                                        ramp_ms=config.FOLLOW_RAMP_MS)
+                self._motors.turn_right()
                 give_back = config.FOLLOW_TURN_DEG
             utime.sleep_ms(config.FOLLOW_TURN_MS)
             self._motors.stop()
@@ -218,9 +216,9 @@ class Follower:
         return total // n, best
 
     def _pulse(self, drive):
-        # Hold for the full pulse AFTER the ramp. The ramp is spin-up, not
-        # travel — subtracting it from a 120 ms burst left no hold at all and
-        # the tracks never actually moved.
-        drive(config.FOLLOW_SPEED, ramp_ms=config.FOLLOW_RAMP_MS)
+        # Follow has no throttle either — it creeps by pulsing full speed for
+        # FOLLOW_PULSE_MS and then stopping, so the burst length is the only
+        # thing controlling how far he moves per step. Shorten it if he lurches.
+        drive()
         utime.sleep_ms(config.FOLLOW_PULSE_MS)
         self._motors.stop()
