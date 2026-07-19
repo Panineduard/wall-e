@@ -32,6 +32,8 @@ class Servos:
         self.right = Servo(config.SERVO_RIGHT_PIN)
         self.left  = Servo(config.SERVO_LEFT_PIN)
         self.neck  = Servo(config.SERVO_NECK_PIN)
+        self._dancing = False
+        self._stop_dance = [True]
         self.reset()
 
     def calibrate(self):
@@ -125,20 +127,36 @@ class Servos:
             (c,      10,  110, 300),
         ]
         i = 0
-        while not stop_flag[0]:
-            neck, r, l, ms = moves[i % len(moves)]
-            self.neck.write(neck)
-            self.right.write(r)
-            self.left.write(l)
-            i += 1
-            utime.sleep_ms(ms)
-        self.reset()
+        try:
+            while not stop_flag[0]:
+                neck, r, l, ms = moves[i % len(moves)]
+                self.neck.write(neck)
+                self.right.write(r)
+                self.left.write(l)
+                i += 1
+                utime.sleep_ms(ms)
+        finally:
+            self.reset()
+            self._dancing = False
 
     def start_dancing(self):
+        # see Motors.start_dancing — a second thread orphans the first
+        if self._dancing:
+            return
         self._stop_dance = [False]
+        self._dancing = True
         _thread.start_new_thread(self._dance_loop, (self._stop_dance,))
 
-    def stop_dancing(self):
+    def cancel_dance(self):
+        """Signal the dance thread to quit, without waiting for it."""
         if hasattr(self, '_stop_dance'):
             self._stop_dance[0] = True
-            utime.sleep_ms(500)
+
+    def stop_dancing(self, timeout_ms=1500):
+        """Signal the dance thread and wait for it to actually exit."""
+        self.cancel_dance()
+        waited = 0
+        while self._dancing and waited < timeout_ms:
+            utime.sleep_ms(20)
+            waited += 20
+        self.reset()

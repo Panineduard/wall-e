@@ -2,7 +2,6 @@ import utime
 from machine import Pin
 
 import wifi_manager
-import audio_in
 import audio_out
 import ai_client
 import storyteller
@@ -35,9 +34,16 @@ _button  = Pin(config.BUTTON_PIN, Pin.IN, Pin.PULL_UP)
 _history = []
 _mic     = None   # global mic — deinited during playback, reinited after
 
+# Imported only when listening is enabled: with ENABLE_MIC off the I2S driver
+# and its buffers are dead weight on a board this tight for RAM.
+if config.ENABLE_MIC:
+    import audio_in
+
 
 def _mic_on():
     global _mic
+    if not config.ENABLE_MIC:
+        return
     if _mic is None:
         _mic = audio_in.make_mic()
 
@@ -47,6 +53,16 @@ def _mic_off():
     if _mic is not None:
         _mic.deinit()
         _mic = None
+
+
+def _mic_flush(ms):
+    """Drop whatever the mic picked up while Wall-E was talking.
+
+    No-op with ENABLE_MIC off — the call sites are all in `finally` blocks
+    around playback, so they must stay harmless rather than be deleted.
+    """
+    if config.ENABLE_MIC and _mic is not None:
+        audio_in.flush(_mic, ms=ms)
 
 
 # ── helpers ──────────────────────────────────────────────────────────────────
@@ -60,6 +76,65 @@ def _avoid():
     _motors.turn_right()
     utime.sleep_ms(500)
     _motors.stop()
+
+
+_last_blocked = [None]   # None, not 0 — ticks_ms() can legitimately BE 0
+
+
+def _say_blocked(cm):
+    """Warn about the obstacle that just stopped a forward command."""
+    now = utime.ticks_ms()
+    if (_last_blocked[0] is not None
+            and utime.ticks_diff(now, _last_blocked[0]) < config.BLOCKED_SPEAK_MS):
+        return                      # already said it — the guard fires every tick
+    _last_blocked[0] = now
+    print("Blocked at", cm, "cm")
+    _speak(config.BLOCKED_PHRASE)
+
+
+def _guard_forward():
+    """Stop the tracks if something gets close while forward is held.
+
+    Runs continuously rather than as a check when the button is pressed: a
+    pre-flight check refuses to move at all on a single wild reading, and does
+    nothing about an obstacle that appears once Wall-E is already rolling.
+    """
+    if not (_motors and config.ENABLE_DISTANCE and config.ENABLE_FORWARD_GUARD):
+        return
+    if not web_server.driving_forward():
+        return
+
+    cm = distance.read_cm_median()
+    web_server.set_distance(cm)
+    if cm is None or cm >= config.DIST_OBSTACLE_CM:
+        return
+
+    print("Forward blocked at", int(cm), "cm")
+    _motors.stop()
+    if _servos:
+        _servos.stop_driving()
+    web_server.clear_driving()
+    web_server.set_status(web_server.S_BLOCKED)
+    _say_blocked(int(cm))
+    # speaking blocks this loop for seconds — a forward press landing during the
+    # announcement would have driven unguarded, so drop it again on the way out
+    _motors.stop()
+    web_server.clear_driving()
+
+
+def _full_stop():
+    web_server.clear_driving()
+    """Panic stop — drop everything Wall-E is doing."""
+    if _motors:
+        _motors.cancel_dance()
+        _motors.stop()
+    if _servos:
+        _servos.cancel_dance()
+    _stop_dance_flag[0] = True
+    if _follower and _follower.active:
+        _set_follow(False)
+    if _servos:
+        _servos.reset()
 
 
 def _set_follow(on):
@@ -95,11 +170,15 @@ def _speak(text):
             _servos.stop_talking()
         utime.sleep_ms(300)
         _mic_on()
-        audio_in.flush(_mic, ms=1500)
+        _mic_flush(1500)
 
 
 def _talk():
     global _history
+
+    if not config.ENABLE_MIC:
+        print("Mic disabled (config.ENABLE_MIC) — ignoring listen request")
+        return
 
     print("Listening...")
     if _servos:
@@ -153,7 +232,7 @@ def _talk():
             _servos.stop_talking()
         utime.sleep_ms(300)
         _mic_on()
-        audio_in.flush(_mic, ms=1500)
+        _mic_flush(1500)
     if _servos:
         _servos.reset()
 
@@ -170,12 +249,14 @@ def _converse(ws, duration_ms=86400000):
         pending = ws.pop_pending()
         if pending:
             if pending[0] == "trigger":
-                web_server.set_status(web_server.S_LISTENING)
+                if config.ENABLE_MIC:
+                    web_server.set_status(web_server.S_LISTENING)
                 _talk()
                 if _follower:
                     _follower.pause()
                 ws.ready()
             elif pending[0] == "stop":
+                _full_stop()
                 ws.ready()
             elif pending[0] == "content":
                 _, kind, key = pending
@@ -191,6 +272,8 @@ def _converse(ws, duration_ms=86400000):
                 _set_follow(pending[1])
                 ws.ready()
 
+        _guard_forward()
+
         if _follower and _follower.active:
             # let the web UI drive without follow mode fighting the controls
             if web_server.manual_drive_recent(config.FOLLOW_MANUAL_MS):
@@ -198,11 +281,17 @@ def _converse(ws, duration_ms=86400000):
             else:
                 # no `continue` — pulses are short, so keep polling the button
                 _follower.update()
+                if _follower.take_found():
+                    _motors.stop()          # don't roll on while he talks
+                    web_server.set_status(web_server.S_SPEAKING)
+                    _speak(config.FOLLOW_FOUND_PHRASE)
+                    ws.ready()
         elif not _follower and config.ENABLE_DISTANCE and distance.is_obstacle():
             _avoid()
             continue
 
-        if _button.value() == 0:
+        # BOOT button only ever triggered listening, so it goes quiet with the mic
+        if config.ENABLE_MIC and _button.value() == 0:
             utime.sleep_ms(50)
             if _button.value() == 0:
                 while _button.value() == 0:
@@ -234,7 +323,9 @@ def _run_dance(ws):
     try:
         while utime.ticks_diff(deadline, utime.ticks_ms()) > 0:
             p = ws.pop_pending()
-            if p and p[0] == "stopdance":
+            # "stop" too — popping it here and dropping it swallowed the panic
+            # stop for the whole 3.5 minutes of the song
+            if p and p[0] in ("stopdance", "stop"):
                 break
             utime.sleep_ms(200)
     finally:
@@ -243,7 +334,7 @@ def _run_dance(ws):
         utime.sleep_ms(300)
         _mic_off()
         _mic_on()
-        audio_in.flush(_mic, ms=1000)
+        _mic_flush(1000)
         # drain any stale pending actions accumulated during dance
         for _ in range(5):
             ws.pop_pending()
@@ -286,11 +377,29 @@ def _web_on_content(kind, key, status_fn):
             _servos.stop_talking()
         utime.sleep_ms(300)
         _mic_on()
-        audio_in.flush(_mic, ms=1500)
+        _mic_flush(1500)
 
 
 # ── boot ─────────────────────────────────────────────────────────────────────
+def _print_reset_cause():
+    """Say why the board last restarted.
+
+    A brownout (motor current sagging the 3.3 V rail) looks identical to a
+    crash from the outside — the power LED does not visibly flicker during a
+    dip lasting a few milliseconds. This distinguishes them.
+    """
+    import machine
+    rc = machine.reset_cause()
+    names = []
+    for n in ("PWRON_RESET", "HARD_RESET", "WDT_RESET", "DEEPSLEEP_RESET",
+              "SOFT_RESET", "BROWNOUT_RESET"):
+        if hasattr(machine, n) and getattr(machine, n) == rc:
+            names.append(n)
+    print("Reset cause:", rc, names or "(unmapped — see esp_reset_reason_t)")
+
+
 def main():
+    _print_reset_cause()
     print("Wall-E booting... (7s upload window)")
     utime.sleep(7)
     wifi_manager.connect()
@@ -324,4 +433,12 @@ def main():
     _converse(_ws)
 
 
-main()
+# Hold the BOOT button while the board powers up (or during a soft reset) to
+# skip straight to the REPL. Without this main.py takes over on every boot and
+# never returns, so mpremote's soft reset lands right back on a busy board and
+# reports "could not enter raw repl" — leaving no way in but to catch the 7 s
+# window by hand.
+if _button.value() == 0:
+    print("BOOT held — skipping main(), dropping to REPL")
+else:
+    main()

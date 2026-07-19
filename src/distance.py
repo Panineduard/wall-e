@@ -1,11 +1,19 @@
 from machine import Pin, time_pulse_us
 import utime
+import _thread
 import config
 
 _trig = Pin(config.DIST_TRIG, Pin.OUT)
 _echo = Pin(config.DIST_ECHO, Pin.IN)
 
-def read_cm():
+# The web server thread pings this sensor (obstacle check before driving
+# forward) while the main loop may be pinging it for follow mode. Two
+# overlapping pings read each other's echo, so serialise them.
+_lock = _thread.allocate_lock()
+
+
+def _ping():
+    """One raw measurement. Caller must hold _lock."""
     _trig.value(0)
     utime.sleep_us(2)
     _trig.value(1)
@@ -17,19 +25,27 @@ def read_cm():
         return None  # timeout — nothing detected
     return duration * 0.0171  # µs → cm  (speed of sound / 2)
 
+
+def read_cm():
+    with _lock:
+        return _ping()
+
+
 def read_cm_median(samples=3):
     """Median of a few pings — the HC-SR04 throws occasional wild readings."""
     vals = []
-    for i in range(samples):
-        d = read_cm()
-        if d is not None:
-            vals.append(d)
-        if i < samples - 1:
-            utime.sleep_ms(config.DIST_SETTLE_MS)
+    with _lock:
+        for i in range(samples):
+            d = _ping()
+            if d is not None:
+                vals.append(d)
+            if i < samples - 1:
+                utime.sleep_ms(config.DIST_SETTLE_MS)
     if not vals:
         return None
     vals.sort()
     return vals[len(vals) // 2]
+
 
 def is_obstacle():
     dist = read_cm()

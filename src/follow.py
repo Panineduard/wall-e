@@ -30,6 +30,8 @@ class Follower:
         self._angle     = config.SERVO_NECK_CENTER
         self._ticks     = 0
         self._last_seen = utime.ticks_ms()
+        self._found     = False   # latched once he has closed in on the target
+        self._announce  = False   # pending "I found you", collected by main
 
     # ── control ──────────────────────────────────────────────────────────────
     def start(self):
@@ -51,6 +53,18 @@ class Follower:
         self._mode   = _SEARCH
         self._scan_i = 0
         self._scan   = []
+        self._found  = False      # a fresh target can be announced again
+
+    def take_found(self):
+        """True once each time he closes in on the target. Clears on read.
+
+        The main loop owns the speaker, so this is collected there rather than
+        spoken from inside the follow tick.
+        """
+        if self._announce:
+            self._announce = False
+            return True
+        return False
 
     # ── head ─────────────────────────────────────────────────────────────────
     def _angles(self):
@@ -60,13 +74,16 @@ class Follower:
         return config.FOLLOW_SCAN_ANGLES
 
     def _look(self, angle):
-        angle = max(20, min(160, angle))
-        moved = angle != self._angle
+        angle = max(config.FOLLOW_HEAD_MIN, min(config.FOLLOW_HEAD_MAX, angle))
+        travel = abs(angle - self._angle)
         self._angle = angle
-        if self._servos:
+        if self._servos and travel:
             self._servos.neck.write(angle)
-            if moved:
-                utime.sleep_ms(config.FOLLOW_HEAD_SETTLE_MS)
+            # settle scales with travel — a sweep wrapping 180°→0° takes far
+            # longer to arrive than a 45° step, and pinging mid-swing reads
+            # whatever the sensor happened to be pointing at on the way
+            utime.sleep_ms(config.FOLLOW_HEAD_SETTLE_MS +
+                           travel * config.FOLLOW_HEAD_DEG_MS)
 
     def _center_head(self):
         self._look(config.SERVO_NECK_CENTER)
@@ -121,14 +138,25 @@ class Follower:
             return True
         self._last_seen = now
 
+        # caught up — announce once, and re-arm only after the target pulls
+        # away again, so settling inside the deadband doesn't repeat it
+        if not self._found and cm <= config.FOLLOW_FOUND_CM:
+            self._found    = True
+            self._announce = True
+            print("Follow: found target at", int(cm), "cm")
+        elif self._found and cm > config.FOLLOW_FOUND_CM + config.FOLLOW_FOUND_CLEAR_CM:
+            self._found = False
+
         # head is off to one side — pivot the body to bring it back to centre
         off = self._angle - config.SERVO_NECK_CENTER
         if abs(off) > config.FOLLOW_CENTER_DEG:
             if off > 0:
-                self._motors.turn_left(config.FOLLOW_TURN_SPEED, kick=True)
+                self._motors.turn_left(config.FOLLOW_TURN_SPEED,
+                                       ramp_ms=config.FOLLOW_RAMP_MS)
                 give_back = -config.FOLLOW_TURN_DEG
             else:
-                self._motors.turn_right(config.FOLLOW_TURN_SPEED, kick=True)
+                self._motors.turn_right(config.FOLLOW_TURN_SPEED,
+                                        ramp_ms=config.FOLLOW_RAMP_MS)
                 give_back = config.FOLLOW_TURN_DEG
             utime.sleep_ms(config.FOLLOW_TURN_MS)
             self._motors.stop()
@@ -190,7 +218,9 @@ class Follower:
         return total // n, best
 
     def _pulse(self, drive):
-        # kick=True — FOLLOW_SPEED alone often won't start the tracks from rest
-        drive(config.FOLLOW_SPEED, kick=True)
+        # Hold for the full pulse AFTER the ramp. The ramp is spin-up, not
+        # travel — subtracting it from a 120 ms burst left no hold at all and
+        # the tracks never actually moved.
+        drive(config.FOLLOW_SPEED, ramp_ms=config.FOLLOW_RAMP_MS)
         utime.sleep_ms(config.FOLLOW_PULSE_MS)
         self._motors.stop()

@@ -80,11 +80,32 @@ wall-e/
    A sagging reading means the supply cannot deliver the stall current.
 2. **Raise `MOTOR_SPEED_DANCE` / `FOLLOW_SPEED`.** Duty below roughly 40 % of 1023 often
    cannot break static friction at all.
-3. **Check `MOTOR_KICK_MS`.** Every move starts with a full-power `MOTOR_SPEED_KICK`
-   pulse to break friction. Set it to `0` to disable.
-4. **If the ESP32 browns out or reboots when the motors start**, the two are sharing a
-   supply and the kick pulse is sagging the rail. Split the supplies, or lower
-   `MOTOR_SPEED_KICK`.
+3. **Soften the start.** Every move ramps from its current duty to the target over
+   `MOTOR_RAMP_MS` in `MOTOR_RAMP_STEPS` increments, rather than stepping straight there.
+   Lengthen the ramp or add steps if the supply still sags. `MOTOR_RAMP_MS = 0` reverts to
+   stepping straight to the target.
+4. **Lower `MOTOR_BREAKAWAY`.** Starting from rest the ramp climbs past the target to this
+   duty to break static friction, then eases back. It is reached via the ramp, so it is
+   not a step change — but it is still the highest current the pack sees. `0` disables the
+   overshoot.
+
+### The board resets while dancing
+
+Almost always a **brownout**: motor current sags the 3.3 V rail below the ESP32's
+detector threshold. The dip lasts milliseconds, far too brief to see on the power LED, so
+a steady LED does **not** rule this out.
+
+Confirm it rather than guessing — `main.py` prints the reason for the last restart at
+boot. Watch with `mpremote connect COM<N> repl`, trigger a dance, and read the line after
+it comes back:
+
+```
+Reset cause: 6 ['BROWNOUT_RESET']
+```
+
+If it says brownout, work down the list above, starting with a separate motor pack. If it
+says `WDT_RESET` or something else, the cause is elsewhere — the ramp and supply are not
+the problem.
 
 ---
 
@@ -182,9 +203,19 @@ Tunables live in `config.py` (`FOLLOW_*`).
 
 **Direction comes from turning the head.** The HC-SR04 rides on the neck and reads
 straight ahead only, so left/right is recovered by panning: Wall-E sweeps the neck across
-`FOLLOW_SCAN_ANGLES`, takes the nearest hit as the bearing to you, keeps the head aimed
-there, then pivots the tracks until the head is back near centre — head finds you, body
-turns to follow.
+`FOLLOW_SCAN_ANGLES` — a full 180°, so he can spot you almost beside him — takes the
+nearest hit as the bearing to you, keeps the head aimed there, then pivots the tracks
+until the head is back near centre — head finds you, body turns to follow.
+
+> ⚠️ **Check the neck's mechanical range before running this.** `FOLLOW_HEAD_MIN` /
+> `FOLLOW_HEAD_MAX` default to a full 0–180°. If the head physically cannot turn that far
+> the servo stalls against its stop, draws locked-rotor current and will burn out. Narrow
+> them to whatever the head actually reaches.
+
+When he closes to within `FOLLOW_FOUND_CM` he announces «Я тебе знайшов!»
+(`FOLLOW_FOUND_PHRASE`). It fires once per acquisition — sitting inside the deadband will
+not repeat it, and it re-arms only after you move back past
+`FOLLOW_FOUND_CM + FOLLOW_FOUND_CLEAR_CM`.
 
 Because neighbouring sweep angles usually both see you at nearly the same range, the
 bearing is the *average* of every angle that sees you (within `FOLLOW_GROUP_CM`), not the
@@ -193,12 +224,20 @@ and loses the left/right information when two angles tie.
 
 How it behaves:
 
-- Sweeps one angle per main-loop tick, so the button and web UI stay responsive.
+- Sweeps one angle per main-loop tick, so the button and web UI stay responsive. Five
+  angles over 180° means a full sweep takes roughly 2 s — wider coverage costs
+  acquisition speed. Drop angles from `FOLLOW_SCAN_ANGLES` to trade back.
+- Head settle time scales with travel (`FOLLOW_HEAD_SETTLE_MS` + `FOLLOW_HEAD_DEG_MS` per
+  degree). A sweep wrapping 180°→0° needs far longer to arrive than a 45° step, and
+  pinging mid-swing measures whatever the sensor passed on the way.
 - Once locked, re-aims the head every `FOLLOW_RECHECK_N` ticks by probing
   ±`FOLLOW_SCAN_STEP` either side of the current aim.
 - Pivots the body when the head is more than `FOLLOW_CENTER_DEG` off centre.
   `FOLLOW_TURN_DEG` is how much head offset one `FOLLOW_TURN_MS` burst buys back — it only
   needs to be approximately right, the loop converges either way.
+- Drives in short bursts: a `FOLLOW_RAMP_MS` soft start, then `FOLLOW_PULSE_MS` held at
+  `FOLLOW_SPEED`, then stop and re-measure. The pulse and turn times are hold time *after*
+  the ramp — the ramp is spin-up, not travel, so it is not deducted from them.
 - Holds `FOLLOW_TARGET_CM` with a `FOLLOW_DEADBAND_CM` dead zone so he doesn't twitch.
 - Always retreats below `FOLLOW_MIN_CM`, whatever else is going on.
 - Goes back to sweeping after the target has been missing for `FOLLOW_LOST_MS`.

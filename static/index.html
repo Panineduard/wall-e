@@ -3,187 +3,532 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Валлі</title>
+<title>WALL-E</title>
 <style>
+/* Palette is oklch per the design, with hex fallbacks first so older phone
+   browsers (pre-Chrome 111 / Safari 16.2) still get a sane dark theme. */
+:root {
+  --bg:#0d0c0b; --panel:#1b1a19; --line:#332f2c; --line-soft:#2b2724;
+  --text:#f0efee; --dim:#8f8b86;
+  --accent:#5fd3e2; --accent-soft:#15343a;
+  --ok:#f5c518; --err:#ff6b57; --err-soft:#3a1a16; --live:#4ec97a;
+}
+@supports (color: oklch(50% 0.1 200)) {
+  :root {
+    --bg:oklch(14% 0.012 60); --panel:oklch(20% 0.015 60);
+    --line:oklch(30% 0.02 60); --line-soft:oklch(28% 0.02 60);
+    --text:oklch(94% 0.01 60); --dim:oklch(60% 0.01 60);
+    --accent:oklch(75% 0.14 200);
+    --accent-soft:color-mix(in oklch, oklch(75% 0.14 200) 20%, oklch(14% 0.012 60));
+    --ok:oklch(80% 0.15 95); --err:oklch(65% 0.18 30); --live:oklch(75% 0.16 145);
+    --err-soft:color-mix(in oklch, oklch(65% 0.18 30) 20%, oklch(14% 0.012 60));
+  }
+}
+
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body {
-  background: #0d0d0d; color: #e0e0e0;
-  font-family: sans-serif;
-  display: flex; flex-direction: column; align-items: center;
-  min-height: 100vh; padding: 24px 16px; gap: 16px;
+  background: var(--bg); color: var(--text);
+  font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  min-height: 100vh; display: flex; justify-content: center;
+  padding: clamp(20px,6vw,48px) clamp(14px,4vw,20px);
 }
-h1 { font-size: 1.5rem; color: #f5c518; }
+.wrap {
+  width: 100%; max-width: 640px;
+  display: flex; flex-direction: column; gap: clamp(18px,4vw,28px);
+}
 
-#statusbar {
-  width: 100%; max-width: 420px;
-  background: #111; border-radius: 8px;
-  padding: 10px 14px;
-  display: flex; flex-direction: column; gap: 4px;
+.brand { display: flex; align-items: center; justify-content: center; gap: 12px; }
+/* Sized in em off font-size, so the existing portrait/landscape font-size rules
+   keep driving the icon exactly as they did when it was an emoji. */
+.brand .bot  { font-size: clamp(26px,7vw,34px); line-height: 1; width: 1.11em; height: 1em; display: block; }
+.brand .name {
+  font-size: clamp(22px,6vw,30px); font-weight: 800;
+  letter-spacing: 0.5px; color: var(--accent);
 }
-#status-row {
-  display: flex; align-items: center; gap: 8px;
-}
-#dot { width: 9px; height: 9px; border-radius: 50%; background: #4caf50; flex-shrink: 0; }
-#dot.busy { background: #f5c518; }
-#status-text { font-size: 0.9rem; color: #ccc; font-weight: 600; }
-#cmd-text { font-size: 0.72rem; color: #555; }
-#dbg { font-size: 0.7rem; color: #f5c518; word-break: break-all; min-height: 1em; }
 
-#talk-btn {
-  width: 140px; height: 140px; border-radius: 50%;
-  background: #1a1a1a; border: 3px solid #f5c518;
-  color: #f5c518; font-size: 1rem; font-weight: 700; cursor: pointer;
-  transition: background 0.15s, transform 0.1s;
+.card {
+  background: var(--panel); border: 1px solid var(--line-soft);
+  border-radius: 16px; padding: 18px 22px;
+  display: flex; flex-direction: column; gap: 8px;
 }
-#talk-btn.active { background: #f5c518; color: #0d0d0d; transform: scale(1.06); }
-
-.label { font-size: 0.68rem; color: #555; letter-spacing: 0.1em; text-transform: uppercase; align-self: flex-start; max-width: 420px; }
-.btn-grid { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; width: 100%; max-width: 420px; }
-.cbtn {
-  background: #161616; border: 2px solid #2a2a2a;
-  border-radius: 10px; color: #ccc; font-size: 0.82rem;
-  padding: 10px 16px; cursor: pointer; transition: border-color 0.15s, color 0.15s;
+.statusrow { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--live); flex-shrink: 0; }
+.dot.busy { background: var(--ok); }
+.dot.off  { background: var(--err); }
+.dist {
+  margin-left: auto; font-family: ui-monospace, Menlo, monospace;
+  font-size: 12.5px; font-weight: 500; color: var(--dim);
 }
-.cbtn.active { border-color: #f5c518; color: #f5c518; }
+.dist.near { color: var(--err); }
+.log { display: flex; flex-direction: column; gap: 3px; }
+.log div {
+  font-family: ui-monospace, Menlo, monospace; font-size: 12.5px;
+  opacity: 0.85; word-break: break-all;
+}
+.log .ok  { color: var(--ok); }
+.log .err { color: var(--err); }
 
-#dpad { display: grid; grid-template-columns: repeat(3, 64px); grid-template-rows: repeat(3, 64px); gap: 8px; }
+.micwrap { display: flex; justify-content: center; padding: 8px 0 4px; }
+/* !important so it also beats the landscape rules below */
+.hidden { display: none !important; }
+.mic {
+  width: clamp(130px,38vw,180px); height: clamp(130px,38vw,180px);
+  border-radius: 50%; background: var(--bg); border: 2px solid var(--accent);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px; cursor: pointer; flex-shrink: 0; --mic-color: var(--accent);
+}
+.mic:hover  { filter: brightness(1.2); }
+.mic:active { transform: scale(0.97); }
+.mic:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.mic .icon  { font-size: clamp(24px,7vw,30px); }
+.mic .label {
+  font-size: clamp(14px,4vw,17px); font-weight: 800;
+  letter-spacing: 1px; color: var(--accent);
+}
+.mic.listening { animation: mic-pulse 1.4s ease-in-out infinite; }
+@keyframes mic-pulse {
+  0%,100% { box-shadow: 0 0 0 0 var(--accent-soft); }
+  50%     { box-shadow: 0 0 0 14px transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .mic.listening { animation: none; } }
+
+.section { display: flex; flex-direction: column; gap: 12px; }
+.section > .label {
+  font-size: 12.5px; font-weight: 700; letter-spacing: 1.5px; color: var(--dim);
+  text-align: center;
+}
+.row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+
+.btn {
+  display: flex; align-items: center; gap: 7px;
+  padding: 11px 18px; min-height: 44px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--panel); color: var(--text);
+  font-size: 14.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.btn .icon { font-size: 16px; }
+.btn:hover  { filter: brightness(1.25); }
+.btn:active { transform: scale(0.96); }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+/* Stop halts a moving robot — the design's transparent/grey treatment read as
+   disabled, so it gets a danger colour and full weight instead. */
+.btn.stop {
+  background: var(--err-soft); border-color: var(--err);
+  color: var(--err); font-weight: 700;
+}
+
+#dpad {
+  display: grid; justify-content: center; gap: 10px;
+  grid-template-columns: repeat(3, clamp(52px,16vw,64px));
+  grid-template-rows:    repeat(3, clamp(52px,16vw,64px));
+}
 .mv {
-  background: #161616; border: 2px solid #2a2a2a; border-radius: 10px;
-  color: #e0e0e0; font-size: 1.4rem; cursor: pointer;
+  border-radius: 14px; border: 1px solid var(--line);
+  background: var(--panel); color: var(--text); font-size: 20px;
   display: flex; align-items: center; justify-content: center;
-  transition: background 0.1s, border-color 0.1s;
-  user-select: none;
+  cursor: pointer; transition: transform 0.1s; touch-action: none; user-select: none;
 }
-.mv.active { background: #f5c518; color: #0d0d0d; border-color: #f5c518; }
+/* Hold-to-act controls must not let the browser claim the gesture as a scroll —
+   it fires pointercancel and the command is released the moment you touch. */
+.hold { touch-action: none; user-select: none; }
+.mv:hover  { filter: brightness(1.25); }
+.mv:active { transform: scale(0.94); }
+.mv:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mv.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.mv.stop   { border-color: var(--err); background: var(--err-soft); color: var(--err); }
+
+/* speed slider */
+.speedrow {
+  display: flex; align-items: center; gap: 12px;
+  background: var(--panel); border: 1px solid var(--line-soft);
+  border-radius: 12px; padding: 10px 14px;
+}
+.speedcap { font-size: 11px; font-weight: 700; letter-spacing: 1.2px; color: var(--dim); }
+.speedval {
+  font-family: ui-monospace, Menlo, monospace; font-size: 13px; font-weight: 700;
+  color: var(--accent); min-width: 42px; text-align: right;
+}
+#speed {
+  flex: 1; min-width: 0; height: 28px; -webkit-appearance: none; appearance: none;
+  background: transparent; touch-action: none; cursor: pointer;
+}
+#speed::-webkit-slider-runnable-track {
+  height: 5px; border-radius: 3px; background: var(--line);
+}
+#speed::-moz-range-track { height: 5px; border-radius: 3px; background: var(--line); }
+/* 24px thumb — a thin one is unhittable with a thumb on a moving robot */
+#speed::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 24px; height: 24px; margin-top: -9.5px; border-radius: 50%;
+  background: var(--accent); border: none;
+}
+#speed::-moz-range-thumb {
+  width: 24px; height: 24px; border-radius: 50%;
+  background: var(--accent); border: none;
+}
+#speed:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+
+/* In portrait these wrappers are inert — their children lay out as direct
+   children of .wrap exactly as before. They only become columns in landscape. */
+.col-mid, .col-side { display: contents; }
+
+/* ── Landscape phone: remote control ─────────────────────────────────────────
+   Held in two hands. The d-pad sits under the left thumb and the head/follow
+   controls under the right, both pinned to the outer edges where the thumbs
+   actually rest; telemetry and the things you press rarely go in the middle,
+   out of accidental-press range. Nothing scrolls — a control you have to
+   scroll to reach is useless while the robot is driving.
+
+   Sizes switch from vw to vh here: 16vw is a sensible d-pad key in portrait
+   and a 130px slab in landscape, where height is the scarce axis. */
+@media (orientation: landscape) and (max-height: 600px) {
+  body { padding: 8px 10px; align-items: center; }
+  .wrap {
+    max-width: 100%; height: auto;
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center; gap: 0 14px;
+  }
+  /* One explicit row for all three, so no implicit rows (and no phantom
+     row-gaps) can pad the grid out vertically. */
+  .drive    { grid-column: 1; grid-row: 1; }
+  /* Two columns only so the name and the status card share the top line —
+     everything below spans both. Saves a whole row of scarce height. */
+  .col-mid {
+    grid-column: 2; grid-row: 1; min-width: 0;
+    display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px 10px;
+    align-content: center;
+  }
+  .col-mid > .brand { grid-column: 1; grid-row: 1; }
+  .col-mid > .card  { grid-column: 2; grid-row: 1; }
+  .col-mid > .micwrap, .col-mid > .section { grid-column: 1 / -1; }
+  .col-side { grid-column: 3; grid-row: 1; display: flex; flex-direction: column; gap: 10px; }
+
+  .brand { justify-content: center; gap: 7px; }
+  .brand .bot  { font-size: 17px; }
+  .brand .name { font-size: 15px; letter-spacing: 1px; }
+
+  .card { padding: 8px 12px; border-radius: 10px; gap: 5px; }
+  .statusrow { font-size: 13px; }
+  .log div { font-size: 11px; }
+  .log div:nth-child(n+2) { display: none; }  /* one line — height is scarce */
+
+  .micwrap { padding: 0; }
+  .mic {
+    width: auto; height: 38px; border-radius: 19px;
+    flex-direction: row; gap: 8px; padding: 0 16px;
+  }
+  .mic .icon  { font-size: 16px; }
+  .mic .label { font-size: 12px; letter-spacing: 0.5px; }
+
+  .section { gap: 6px; }
+  .section > .label { font-size: 10px; letter-spacing: 1px; }
+  .row { gap: 6px; }
+  /* 44px minimum stays — this is the one place the thumb is moving and the
+     robot is not waiting. Only the padding tightens. */
+  .btn { padding: 8px 12px; min-height: 44px; font-size: 12.5px; gap: 5px; }
+  .btn .icon { font-size: 14px; }
+
+  /* thumb clusters: hard against the edges, vertically centred */
+  .drive { gap: 7px; justify-items: center; }
+  #dpad {
+    gap: 7px;
+    grid-template-columns: repeat(3, clamp(48px, 15vh, 62px));
+    grid-template-rows:    repeat(3, clamp(48px, 15vh, 62px));
+  }
+  .mv { font-size: 22px; border-radius: 12px; }
+
+  .col-side .row { flex-direction: column; }
+  .col-side .btn { width: 100%; justify-content: center; }
+
+  .speedrow { padding: 6px 10px; gap: 8px; border-radius: 10px; }
+  .speedcap { display: none; }   /* the % readout carries it in a narrow column */
+  .speedval { font-size: 12px; min-width: 36px; }
+  #speed { height: 24px; }
+}
 </style>
 </head>
 <body>
 
-<h1>🤖 ВАЛЛІ</h1>
+<div class="wrap">
 
-<div id="statusbar">
-  <div id="status-row">
-    <div id="dot"></div>
-    <span id="status-text">Підключення...</span>
+  <!-- col-mid / col-side are `display: contents` in portrait, so they change
+       nothing there. In landscape they become the middle and right-hand columns
+       of the remote-control layout, with .drive as the left thumb cluster. -->
+  <div class="col-mid">
+
+  <!-- Drawn rather than fetched: the board serves its own AP, so a remote image
+       may never load, and an inline SVG costs bytes instead of KB of flash.
+       Colours come from the palette variables so it restyles with the theme. -->
+  <header class="brand">
+    <svg class="bot" viewBox="0 0 40 36" role="img" aria-label="WALL-E">
+      <!-- binocular head, tilted — the one silhouette that reads at 17px -->
+      <g transform="rotate(-6 20 11)">
+        <rect x="3.5" y="2.5" width="33" height="17" rx="8.5"
+              fill="var(--panel)" stroke="var(--line)" stroke-width="1.5"/>
+        <circle cx="13" cy="11" r="5.6" fill="var(--bg)" stroke="var(--ok)" stroke-width="1.6"/>
+        <circle cx="27" cy="11" r="5.6" fill="var(--bg)" stroke="var(--ok)" stroke-width="1.6"/>
+        <circle cx="13.7" cy="11" r="2.4" fill="var(--accent)"/>
+        <circle cx="27.7" cy="11" r="2.4" fill="var(--accent)"/>
+      </g>
+      <path d="M20 20v2.2" stroke="var(--line)" stroke-width="2.4" stroke-linecap="round"/>
+      <!-- compactor body, roughly the width of the eye span -->
+      <rect x="9.5" y="22" width="21" height="7.5" rx="2" fill="var(--ok)"/>
+      <path d="M13.5 25.8h13" stroke="var(--bg)" stroke-width="1.3"
+            stroke-linecap="round" opacity="0.45"/>
+      <!-- tracked base -->
+      <rect x="6.5" y="29.5" width="27" height="5.5" rx="2.75"
+            fill="var(--panel)" stroke="var(--line)" stroke-width="1.3"/>
+    </svg>
+    <span class="name">WALL-E</span>
+  </header>
+
+  <section class="card">
+    <div class="statusrow">
+      <span id="dot" class="dot"></span><span id="status-text">Підключення…</span>
+      <span id="dist" class="dist"></span>
+    </div>
+    <div id="log" class="log"></div>
+  </section>
+
+  <!-- hidden until /status confirms the board can listen (config.ENABLE_MIC) —
+       defaulting to hidden avoids flashing a talk button that then vanishes -->
+  <div class="micwrap hidden">
+    <button id="mic" class="mic" aria-pressed="false" aria-label="Говорити з роботом" onclick="doTalk()">
+      <span class="icon"  id="mic-icon">🎙️</span>
+      <span class="label" id="mic-label">ГОВОРИ</span>
+    </button>
   </div>
-  <div id="cmd-text">— очікування —</div>
-  <div id="dbg"></div>
-</div>
 
-<button id="talk-btn" onclick="doTalk()">🎤 ГОВОРИ</button>
+  <div class="section">
+    <div class="label">КАЗКИ</div>
+    <div class="row" data-group="tale">
+      <button class="btn" onclick="pick(this,'/tale?key=sirko','Сірко')"><span class="icon">🐐</span><span>Сірко</span></button>
+      <button class="btn" onclick="pick(this,'/tale?key=kolobok','Колобок')"><span class="icon">📦</span><span>Колобок</span></button>
+      <button class="btn" onclick="pick(this,'/tale?key=ivasyk','Івасик')"><span class="icon">🎂</span><span>Івасик</span></button>
+      <button class="btn stop" onclick="pick(this,'/stop','Стоп')"><span class="icon">■</span><span>Стоп</span></button>
+    </div>
+  </div>
 
-<div class="label">Казки</div>
-<div class="btn-grid">
-  <button class="cbtn" onclick="doContent(this, '/tale?key=sirko')">🐕 Сірко</button>
-  <button class="cbtn" onclick="doContent(this, '/tale?key=kolobok')">🍞 Колобок</button>
-  <button class="cbtn" onclick="doContent(this, '/tale?key=ivasyk')">🚣 Івасик</button>
-  <button class="cbtn" onclick="doStop(this)">⏹ Стоп</button>
-</div>
+  <div class="section">
+    <div class="label">РОЗВАГИ</div>
+    <div class="row" data-group="fun">
+      <button class="btn" onclick="startDance(this)"><span class="icon">🪩</span><span>Диско</span></button>
+      <button class="btn stop" onclick="endDance(this)"><span class="icon">■</span><span>Стоп</span></button>
+    </div>
+  </div>
 
-<div class="label">Розваги</div>
-<div class="btn-grid">
-  <button class="cbtn" onclick="startDance('/disco','Диско!',this)">🪩 Диско</button>
-  <button class="cbtn" onclick="endDance(this)">⏹ Стоп</button>
-  <button class="cbtn" onclick="testMusic()">🎵 Тест музики</button>
+  </div><!-- /col-mid -->
+
+  <div class="col-side">
+
+  <div class="section">
+    <div class="label">ГОЛОВА</div>
+    <div class="row">
+      <button class="btn hold" id="head-left"  aria-label="Повернути голову ліворуч"><span class="icon">←</span></button>
+      <button class="btn hold" id="head-right" aria-label="Повернути голову праворуч"><span class="icon">→</span></button>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="label">СЛІДКУВАННЯ</div>
+    <div class="row">
+      <button class="btn" id="follow-btn" onclick="toggleFollow()"><span class="icon">🎯</span><span id="follow-label">Слідкуй за мною</span></button>
+    </div>
+  </div>
+
+  </div><!-- /col-side -->
+
+  <div class="section drive">
+    <div class="label">РУХ</div>
+    <div class="speedrow">
+      <span class="speedcap">ШВИДКІСТЬ</span>
+      <input id="speed" type="range" min="30" max="100" step="5" value="78"
+             aria-label="Швидкість руху">
+      <span id="speed-val" class="speedval">78%</span>
+    </div>
+    <div id="dpad">
+      <div></div>
+      <button class="mv hold" data-dir="forward"  aria-label="Вперед">↑</button>
+      <div></div>
+      <button class="mv hold" data-dir="left"     aria-label="Ліворуч">←</button>
+      <button class="mv stop" id="mv-stop"        aria-label="Стоп" onclick="drive(this,'stop')">■</button>
+      <button class="mv hold" data-dir="right"    aria-label="Праворуч">→</button>
+      <div></div>
+      <button class="mv hold" data-dir="backward" aria-label="Назад">↓</button>
+      <div></div>
+    </div>
+  </div>
+
 </div>
 
 <audio id="dance-audio" loop preload="auto" src="https://raw.githubusercontent.com/Panineduard/wall-e/master/static/dance.mp3"></audio>
 
-<div class="label">Голова</div>
-<div class="btn-grid">
-  <button class="mv" style="width:64px;height:64px" onpointerdown="doHead('left')" onpointerup="doHead('center')">←</button>
-  <button class="mv" style="width:64px;height:64px" onpointerdown="doHead('right')" onpointerup="doHead('center')">→</button>
-</div>
-
-<div class="label">Слідкування</div>
-<div class="btn-grid">
-  <button class="cbtn" id="follow-btn" onclick="toggleFollow()">🎯 Слідкуй за мною</button>
-</div>
-
-<div class="label">Рух</div>
-<div id="dpad">
-  <div></div>
-  <button class="mv" id="mv-forward" onpointerdown="doMotor(this,'forward')" onpointerup="stopMotor(this)">↑</button>
-  <div></div>
-  <button class="mv" id="mv-left"    onpointerdown="doMotor(this,'left')"    onpointerup="stopMotor(this)">←</button>
-  <button class="mv" id="mv-stop"    onclick="doMotor(this,'stop')">■</button>
-  <button class="mv" id="mv-right"   onpointerdown="doMotor(this,'right')"   onpointerup="stopMotor(this)">→</button>
-  <div></div>
-  <button class="mv" id="mv-backward" onpointerdown="doMotor(this,'backward')" onpointerup="stopMotor(this)">↓</button>
-  <div></div>
-</div>
-
 <script>
-var BASE = 'http://' + location.hostname;
-var _activeBtn = null;
+// origin keeps the port — identical to the board (always :80), and lets the
+// page be served from anywhere else for testing
+var BASE = location.origin;
 
-function dbg(msg) {
-  document.getElementById('dbg').textContent = msg;
-  console.log(msg);
-}
-
-function setCmd(msg) {
-  document.getElementById('cmd-text').textContent = msg;
-}
-
-function setStatus(text, busy) {
+// ── status + log ─────────────────────────────────────────────────────────────
+function setStatus(text, state) {
   document.getElementById('status-text').textContent = text;
-  document.getElementById('dot').className = busy ? 'busy' : '';
+  document.getElementById('dot').className = 'dot' + (state ? ' ' + state : '');
 }
 
-function setActive(btn) {
-  if (_activeBtn && _activeBtn !== btn) {
-    _activeBtn.classList.remove('active');
-  }
-  if (btn) btn.classList.add('active');
-  _activeBtn = btn;
+// newest first, three lines deep — matches the design's log card
+function log(text, ok) {
+  var box = document.getElementById('log');
+  var line = document.createElement('div');
+  line.className = ok === false ? 'err' : 'ok';
+  line.textContent = text;
+  box.insertBefore(line, box.firstChild);
+  while (box.childNodes.length > 3) box.removeChild(box.lastChild);
 }
 
-function get(url, label, btn) {
-  setCmd('▶ ' + label);
-  if (btn) setActive(btn);
-  dbg('→ ' + url);
+function req(url, label) {
+  if (label) log('▶ ' + label);
   var xhr = new XMLHttpRequest();
   xhr.open('GET', BASE + url, true);
-  xhr.onload = function() {
-    dbg('✓ ' + url + ' [' + xhr.status + ']');
-  };
-  xhr.onerror = function() {
-    dbg('✗ помилка: ' + url);
-    setCmd('— помилка —');
-  };
+  xhr.onload  = function() { log('✓ ' + url + ' [' + xhr.status + ']'); };
+  xhr.onerror = function() { log('✗ ' + url, false); };
   xhr.send();
 }
 
+// one active button per group, so picking a tale clears the previous one
+function pick(btn, url, label) {
+  var row = btn.parentNode;
+  var all = row.getElementsByTagName('button');
+  for (var i = 0; i < all.length; i++) all[i].classList.remove('active');
+  if (!btn.classList.contains('stop')) btn.classList.add('active');
+  req(url, label);
+}
+
+// ── talk ─────────────────────────────────────────────────────────────────────
+// Tap to start listening; tap again while he is busy to interrupt him.
+var _busy = false;
+
+function doTalk() {
+  if (_busy) { req('/stop', 'Стоп'); return; }
+  req('/listen', 'Слухаю');
+  setMic(true);
+}
+
+function setMic(on) {
+  var m = document.getElementById('mic');
+  if (on) m.classList.add('listening'); else m.classList.remove('listening');
+  m.setAttribute('aria-pressed', on ? 'true' : 'false');
+  document.getElementById('mic-icon').textContent  = on ? '🔴' : '🎙️';
+  document.getElementById('mic-label').textContent = on ? 'СЛУХАЮ' : 'ГОВОРИ';
+}
+
+// ── hold-to-act ──────────────────────────────────────────────────────────────
+// setPointerCapture binds the whole gesture to the button that was pressed, so
+// the release always lands on it even if the finger drifts off. Without it a
+// slight slide either leaves the tracks running or — with a pointerleave
+// handler — cuts the command the instant you move.
+function bindHold(el, onDown, onUp) {
+  var held = false;
+  el.addEventListener('pointerdown', function(ev) {
+    ev.preventDefault();
+    held = true;
+    try { el.setPointerCapture(ev.pointerId); } catch (e) {}
+    el.classList.add('active');
+    onDown();
+  });
+  function release(ev) {
+    if (!held) return;
+    held = false;
+    try { el.releasePointerCapture(ev.pointerId); } catch (e) {}
+    el.classList.remove('active');
+    onUp();
+  }
+  el.addEventListener('pointerup', release);
+  el.addEventListener('pointercancel', release);
+}
+
+// ── head ─────────────────────────────────────────────────────────────────────
+function head(dir) { req('/head?dir=' + dir, null); }
+
+// ── follow ───────────────────────────────────────────────────────────────────
+// Sticky mode, not a one-shot action — stays lit until switched off.
+var _follow = false;
+
+function setFollowBtn(on) {
+  _follow = on;
+  var b = document.getElementById('follow-btn');
+  if (on) b.classList.add('active'); else b.classList.remove('active');
+  document.getElementById('follow-label').textContent = on ? 'Слідкую — стоп' : 'Слідкуй за мною';
+}
+
+function toggleFollow() {
+  var on = !_follow;
+  setFollowBtn(on);
+  req('/follow?on=' + (on ? 1 : 0), on ? 'Слідкую за тобою' : 'Слідкування вимкнено');
+}
+
+// ── drive ────────────────────────────────────────────────────────────────────
+// Press and hold. pointercancel/leave included so sliding a finger off the pad
+// still stops the tracks instead of leaving them running.
+var LABELS = { forward:'Вперед', backward:'Назад', left:'Ліво', right:'Право', stop:'Стоп' };
+
+function drive(btn, action) {
+  req('/motor?action=' + action, LABELS[action] || action);
+}
+
+// ── speed ────────────────────────────────────────────────────────────────────
+// The readout follows the drag, but the board is only told on release —
+// 'input' fires per pixel, and that many requests stalls the ESP32's socket
+// loop while the tracks are running.
+var _speedEl = document.getElementById('speed');
+var _speedDragging = false;
+
+function _showSpeed(v) { document.getElementById('speed-val').textContent = v + '%'; }
+
+_speedEl.addEventListener('input', function() {
+  _speedDragging = true;
+  _showSpeed(_speedEl.value);
+});
+_speedEl.addEventListener('change', function() {
+  _speedDragging = false;
+  _showSpeed(_speedEl.value);
+  req('/speed?value=' + _speedEl.value, 'Швидкість ' + _speedEl.value + '%');
+});
+
+// wire up every hold control once the DOM exists
+(function() {
+  var pad = document.querySelectorAll('#dpad .hold');
+  for (var i = 0; i < pad.length; i++) {
+    (function(el) {
+      var dir = el.getAttribute('data-dir');
+      bindHold(el,
+        function() { req('/motor?action=' + dir, LABELS[dir] || dir); },
+        function() { req('/motor?action=stop', null); });
+    })(pad[i]);
+  }
+  bindHold(document.getElementById('head-left'),
+           function() { head('left'); },  function() { head('center'); });
+  bindHold(document.getElementById('head-right'),
+           function() { head('right'); }, function() { head('center'); });
+})();
+
+// ── dance ────────────────────────────────────────────────────────────────────
 var _danceAudio = document.getElementById('dance-audio');
 var _dancing = false;
-
-_danceAudio.addEventListener('pause', function() {
-  if (_dancing) {
-    dbg('audio paused — resuming...');
-    _danceAudio.play().catch(function(e) { dbg('resume err: ' + e); });
-  }
-});
-_danceAudio.addEventListener('error', function() {
-  var c = _danceAudio.error ? _danceAudio.error.code : '?';
-  dbg('audio error code: ' + c);
-});
-
 var _danceStartedAt = 0;
 
-function startDance(url, label, btn) {
+_danceAudio.addEventListener('pause', function() {
+  if (_dancing) _danceAudio.play().catch(function(e) { log('resume err: ' + e, false); });
+});
+_danceAudio.addEventListener('error', function() {
+  log('audio error ' + (_danceAudio.error ? _danceAudio.error.code : '?'), false);
+});
+
+function startDance(btn) {
   _dancing = true;
   _danceStartedAt = Date.now();
   _danceAudio.volume = 1;
   _danceAudio.currentTime = 0;
-  _danceAudio.play().catch(function(e) { dbg('audio err: ' + e); });
-  get(url, label, btn);
-}
-
-function _playMusic() {
-  // unmute — audio is already playing silently
-  _danceAudio.volume = 1;
-  dbg('music on');
+  _danceAudio.play().catch(function(e) { log('audio err: ' + e, false); });
+  pick(btn, '/disco', 'Диско!');
 }
 
 function stopDance() {
@@ -193,106 +538,74 @@ function stopDance() {
   _danceAudio.currentTime = 0;
 }
 
-function testMusic() {
-  _danceAudio.volume = 1;
-  _danceAudio.currentTime = 0;
-  _danceAudio.play().then(function() {
-    dbg('music playing OK');
-  }).catch(function(e) { dbg('music error: ' + e); });
-}
-
 function endDance(btn) {
   stopDance();
-  get('/stopdance', 'Стоп', btn);
+  pick(btn, '/stopdance', 'Стоп');
 }
 
-function doServo(side, angle) {
-  angle = parseInt(angle);
-  document.getElementById('servo-' + side + '-val').textContent = angle;
-  var xhr = new XMLHttpRequest();
-  xhr.open('GET', BASE + '/servo?side=' + side + '&angle=' + angle, true);
-  xhr.send();
+// ── poll ─────────────────────────────────────────────────────────────────────
+var STATUS = {
+  READY:'Готово', LISTENING:'Слухаю…', THINKING:'Думаю…', SPEAKING:'Говорю…',
+  TALE:'Розповідаю…', SONG:'Співаю…', DISCO:'Диско!', ANNOUNCE:'Оголошую…',
+  BLOCKED:'Перешкода попереду!'
+};
+
+function clearActive() {
+  var all = document.querySelectorAll('.row .btn.active');
+  for (var i = 0; i < all.length; i++) {
+    if (all[i].id !== 'follow-btn') all[i].classList.remove('active');
+  }
 }
 
-function doHead(dir) { get('/head?dir=' + dir, 'Голова ' + dir, null); }
-
-// Follow is a sticky mode, not a one-shot action — it stays lit until switched
-// off, so it deliberately bypasses setActive().
-var _follow = false;
-
-function setFollowBtn(on) {
-  _follow = on;
-  var b = document.getElementById('follow-btn');
-  if (on) b.classList.add('active'); else b.classList.remove('active');
-  b.textContent = on ? '🎯 Слідкую — стоп' : '🎯 Слідкуй за мною';
-}
-
-function toggleFollow() {
-  var on = !_follow;
-  setFollowBtn(on);
-  get('/follow?on=' + (on ? 1 : 0), on ? 'Слідкую за тобою' : 'Слідкування вимкнено', null);
-}
-
-function doTalk() {
-  var btn = document.getElementById('talk-btn');
-  setActive(btn);
-  get('/listen', 'Слухаю...', null);
-  setStatus('Слухаю...', true);
-}
-
-function doStop(btn) {
-  get('/stop', 'Стоп', btn);
-}
-
-function doContent(btn, url) {
-  var name = btn.textContent.trim();
-  get(url, name, btn);
-}
-
-function doMotor(btn, action) {
-  var labels = { forward:'Вперед', backward:'Назад', left:'Ліво', right:'Право', stop:'Стоп' };
-  get('/motor?action=' + action, labels[action] || action, btn);
-}
-
-function stopMotor(btn) {
-  btn.classList.remove('active');
-  get('/motor?action=stop', 'Стоп', null);
-}
-
-// Status poll — 1 s while dancing to catch DISCO transition, 3 s otherwise
 function _poll() {
   var xhr = new XMLHttpRequest();
   xhr.open('GET', BASE + '/status', true);
   xhr.onload = function() {
     try {
       var d = JSON.parse(xhr.responseText);
-      var labels = {READY:'Готово', LISTENING:'Слухаю...', THINKING:'Думаю...', SPEAKING:'Говорю...', TALE:'Розповідаю...', SONG:'Співаю...', DISCO:'Диско!', ANNOUNCE:'Оголошую...'};
-      var label = labels[d.status] || d.status;
-      setStatus(label, d.status !== 'READY');
-      // board is the source of truth — resyncs the toggle after a reload
+      _busy = d.status !== 'READY';
+      setStatus(STATUS[d.status] || d.status, _busy ? 'busy' : '');
+      setMic(d.status === 'LISTENING');
+      // the board is the source of truth — resyncs the toggle after a reload
       if (typeof d.follow === 'boolean' && d.follow !== _follow) setFollowBtn(d.follow);
-      if (_dancing) dbg('status:[' + d.status + '] paused:' + _danceAudio.paused);
+      // likewise the speed, but never yank the slider out from under a drag
+      if (typeof d.speed === 'number' && !_speedDragging) {
+        _speedEl.value = d.speed;
+        _showSpeed(d.speed);
+      }
+      // the board decides whether it can listen (config.ENABLE_MIC). Starts
+      // hidden in the markup, so an older board that sends no `mic` field
+      // simply leaves the talk button off rather than showing a dead one.
+      if (d.mic === true) {
+        document.querySelector('.micwrap').classList.remove('hidden');
+      }
+      // live sensor readout — makes it obvious when the HC-SR04 is lying
+      var dist = document.getElementById('dist');
+      if (typeof d.cm === 'number' && d.cm >= 0) {
+        dist.textContent = d.cm + ' см';
+        dist.className = 'dist' + (d.cm < 25 ? ' near' : '');
+      } else {
+        dist.textContent = '';
+        dist.className = 'dist';
+      }
       if (_dancing && d.status === 'DISCO' && _danceAudio.paused) {
-        dbg('DISCO · resuming audio');
-        _danceAudio.play().catch(function(e) { dbg('play err: ' + e); });
+        _danceAudio.play().catch(function(e) { log('play err: ' + e, false); });
       }
       if (d.status === 'READY') {
-        setActive(null);
-        // ignore READY for 10 s after starting disco — ESP32 needs time to process
+        clearActive();
+        // ignore READY for 10 s after starting disco — the ESP32 needs time
         if (_dancing && Date.now() - _danceStartedAt > 10000) stopDance();
       }
-    } catch(e) {}
+    } catch (e) {}
     setTimeout(_poll, _dancing ? 1000 : 3000);
   };
   xhr.onerror = function() {
-    setStatus('Немає зв\'язку', false);
+    setStatus('Немає зв\'язку', 'off');
     setTimeout(_poll, 3000);
   };
   xhr.send();
 }
 _poll();
-
-dbg('JS OK · ' + BASE);
 </script>
 </body>
 </html>
