@@ -10,9 +10,9 @@ A MicroPython-powered Wall-E robot that listens, thinks, and talks using cloud A
 | MAX98357 I2S mono amplifier (3 W) | Audio output → speaker |
 | INMP441 MEMS microphone (I2S) | Audio input ← microphone |
 | L298N dual motor driver | Track motors (left + right) |
-| 2× servo motors | Hands (left + right) |
 | Servo motor | Neck / head pan |
 | HC-SR04 ultrasonic sensor | Mounted on the head — obstacle avoidance + follow mode |
+| 0.91" SSD1306 OLED (128×32, I2C) | Status screen — what Wall-E is doing right now |
 
 ## AI Pipeline
 
@@ -44,9 +44,11 @@ wall-e/
 │   ├── config.py         # Pin map, WiFi credentials, API keys, feature flags
 │   ├── wifi_manager.py   # WiFi connect / auto-reconnect
 │   ├── motors.py         # L298N PWM track control
-│   ├── servos.py         # Hand + neck servos
+│   ├── servos.py         # Neck servo
 │   ├── distance.py       # HC-SR04 distance measurement
 │   ├── follow.py         # Follow mode — head sweep for bearing, tracks to steer
+│   ├── display.py        # OLED status screen (own thread)
+│   ├── ssd1306.py        # SSD1306 OLED driver (from micropython-lib)
 │   ├── audio_in.py       # I2S mic → PCM capture → WAV bytes
 │   ├── audio_out.py      # WAV bytes → I2S → MAX98357
 │   └── ai_client.py      # Whisper STT + GPT-4o + OpenAI TTS
@@ -78,46 +80,16 @@ wall-e/
 
 1. **Measure the voltage at the motor terminals while it is trying to move**, not at rest.
    A sagging reading means the supply cannot deliver the stall current.
-2. **Raise `MOTOR_DANCE_PCT` / `FOLLOW_SPEED`.** Duty below roughly 40 % of 1023 often
-   cannot break static friction at all. These only affect the dance and follow mode —
-   the d-pad is already at full duty and has no headroom left to give.
-3. **Raise `MOTOR_DUTY_MIN`** if the tracks buzz without turning during the dance or in
-   follow mode. It is the bottom of the band those two map their percentages across,
-   skipping the duty range where a loaded track only draws stall current.
-
-### Speed control: why there is almost none
-
-Manual driving is **not throttled**. The d-pad runs the tracks at full duty and nothing sits
-between the button and the motor — no soft-start ramp, no breakaway kick, no duty ceiling,
-no speed slider. Every one of those was tried on this robot and every one cost speed:
-
-- **The soft start and breakaway kick** spent ~140 ms of each press getting up to speed. On
-  short d-pad taps and follow's 120 ms pulses that was most of the movement.
-- **A duty ceiling below 1023** is simply top speed given away. It was briefly 950 on an
-  unmeasured hunch about supply sag and just made the robot slower.
-- **Raising `MOTOR_PWM_FREQ`** to silence the whine slows it too: every edge costs voltage
-  across the L298N's slow bipolar outputs. 1 kHz is the torque-favouring end.
-
-There is one further idea available but **off by default**: `MOTOR_FULL_IS_LEVEL`. The
-ESP32's LEDC is 10-bit, so `duty(1023)` is really 1023/1024 — a short LOW gap every period,
-never a true 100 % — and that gap makes the L298N commutate every cycle for nothing. With
-the flag on, full duty drops PWM and holds the enable pin HIGH instead. The reasoning is
-sound but it is **unverified on this robot**, and swapping a live pin between LEDC and GPIO
-is build-dependent. Prop the tracks up before turning it on, and turn it off again if they
-go dead.
-
-**If it is still too slow, the ceiling is electrical, not software.** The d-pad is already
-giving the motors everything the driver can pass. Measure at the motor terminals while
-driving: supply minus the L298N's ~2 V is all they will ever see. A 7.4 V pack leaves
-~5.4 V; a 5 V bank leaves ~3 V, which will not move loaded tracks. From there the levers are
-a higher-voltage pack, heavier motor wiring, or replacing the L298N with a MOSFET driver
-(TB6612, DRV8871) whose drop is millivolts rather than volts.
-
-If speed is still short, it is electrical. Measure the voltage at the motor terminals while
-it is driving: supply minus the L298N's ~2 V is all the motor will ever see, so a 7.4 V pack
-leaves ~5.4 V and a 5 V bank leaves ~3 V, which will not move loaded tracks. Compare against
-`mpremote connect COM<N> run tools/motor_test.py`, which drives the pins directly and
-bypasses all of the above — if it is slow there too, no config value will fix it.
+2. **Raise `MOTOR_SPEED_DANCE` / `FOLLOW_SPEED`.** Duty below roughly 40 % of 1023 often
+   cannot break static friction at all.
+3. **Soften the start.** Every move ramps from its current duty to the target over
+   `MOTOR_RAMP_MS` in `MOTOR_RAMP_STEPS` increments, rather than stepping straight there.
+   Lengthen the ramp or add steps if the supply still sags. `MOTOR_RAMP_MS = 0` reverts to
+   stepping straight to the target.
+4. **Lower `MOTOR_BREAKAWAY`.** Starting from rest the ramp climbs past the target to this
+   duty to break static friction, then eases back. It is reached via the ramp, so it is
+   not a step change — but it is still the highest current the pack sees. `0` disables the
+   overshoot.
 
 ### The board resets while dancing
 
@@ -145,10 +117,15 @@ the problem.
 |---------|---------|-------|
 | VDD | 3V3 | 3.3 V only — 5 V will damage it |
 | GND | GND | |
-| SCK (BCLK) | GPIO 32 | bit clock |
-| WS (LRC) | GPIO 25 | word select |
+| SCK (BCLK) | GPIO 26 | bit clock — **shared** with the amp's BCLK |
+| WS (LRC) | GPIO 22 | word select — **shared** with the amp's LRC |
 | SD (DOUT) | GPIO 33 | data out |
 | L/R | GND | **must be connected** — selects left channel |
+
+> **Why the mic shares the amp's clocks:** the board has no free output pins left, so the
+> mic's SCK/WS sit in parallel with the amp's BCLK/LRC, freeing GPIO 32/25 for the OLED.
+> This works only because mic and speaker never run at the same time — `main.py` turns the
+> mic off before every playback. Any new code that plays audio must keep doing that.
 
 ---
 
@@ -197,8 +174,6 @@ Connect your speaker (4 Ω or 8 Ω) to the amp's **+** and **−** output termin
 
 | Servo | TTGO T8 | Notes |
 |-------|---------|-------|
-| Right hand signal | GPIO 5 | PWM 50 Hz |
-| Left hand signal | GPIO 18 | PWM 50 Hz |
 | Neck signal | GPIO 23 | PWM 50 Hz |
 | VCC (all) | 5V | |
 | GND (all) | GND | |
@@ -221,6 +196,32 @@ Connect your speaker (4 Ω or 8 Ω) to the amp's **+** and **−** output termin
 > which exceeds the ESP32's 3.3 V input rating. Drop it with a divider:
 > `ECHO ──[1 kΩ]──┬── SVP (GPIO 36)`
 > `               └──[2 kΩ]── GND`
+
+---
+
+### OLED Status Display (0.91" SSD1306, 128×32) → TTGO T8
+
+| OLED Pin | TTGO T8 | Notes |
+|----------|---------|-------|
+| VCC | 3V3 | 3.3 V keeps the I2C lines at 3.3 V |
+| GND | GND | |
+| SCL | GPIO 32 | freed by moving the mic onto the amp clocks |
+| SDA | GPIO 25 | |
+
+The module has its own pull-up resistors, so nothing else is needed.
+
+What it shows:
+
+```
+DANCING          ← what he is doing, double size
+kolobok        / ← detail (tale name, drive direction, follow phase, IP when idle) + busy spinner
+42cm  spd78%  F  ← last distance reading, drive speed, F = follow mode on
+```
+
+During boot it shows the boot stage (booting → WiFi → hello) and flags **BROWNOUT reset!**
+if that is why the board last restarted. Settings are the `OLED_*` values in `config.py`;
+set `OLED_FLIP = True` if it is mounted upside down. No display connected is fine — it logs
+`[OLED] not available` and carries on.
 
 ---
 
@@ -265,8 +266,9 @@ How it behaves:
 - Pivots the body when the head is more than `FOLLOW_CENTER_DEG` off centre.
   `FOLLOW_TURN_DEG` is how much head offset one `FOLLOW_TURN_MS` burst buys back — it only
   needs to be approximately right, the loop converges either way.
-- Drives in short bursts: `FOLLOW_PULSE_MS` at `FOLLOW_SPEED`, then stop and re-measure.
-  There is no ramp, so the whole of the pulse and turn times is travel.
+- Drives in short bursts: a `FOLLOW_RAMP_MS` soft start, then `FOLLOW_PULSE_MS` held at
+  `FOLLOW_SPEED`, then stop and re-measure. The pulse and turn times are hold time *after*
+  the ramp — the ramp is spin-up, not travel, so it is not deducted from them.
 - Holds `FOLLOW_TARGET_CM` with a `FOLLOW_DEADBAND_CM` dead zone so he doesn't twitch.
 - Always retreats below `FOLLOW_MIN_CM`, whatever else is going on.
 - Goes back to sweeping after the target has been missing for `FOLLOW_LOST_MS`.

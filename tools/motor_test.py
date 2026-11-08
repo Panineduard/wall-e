@@ -1,73 +1,81 @@
-"""Does PWM actually control motor speed? Run before debugging speed in software.
+"""Do the tracks move, and does each one go both ways? Run before debugging.
 
     mpremote connect COM<N> run tools/motor_test.py
 
-Prop the robot up so the tracks spin free, then watch them. Each duty is held
-for two seconds with no ramp and no breakaway kick — this talks to the pins
-directly and deliberately bypasses motors.py, so nothing in the drive logic can
-colour the result.
+Prop the robot up so the tracks spin free, then watch them. This talks to the
+pins directly and deliberately bypasses motors.py, so nothing in the drive logic
+can colour the result.
+
+It holds the enable pin HIGH for the whole run and moves the tracks with the two
+direction pins alone: no PWM, no ramp, full power the instant it starts. That is
+NOT how the robot drives — motors.py ramps every move, because starting flat out
+browns out the supply. This test is deliberately the worst case, which is what
+makes it a useful power diagnostic.
+
+    If the board resets when you run this but is stable under normal driving,
+    that is the brownout, and it confirms the ramp is doing its job. Prop the
+    robot up, keep the run short, and expect a reset on a marginal pack.
 
 WHAT YOU SHOULD SEE
-    Clearly different speeds, each step faster than the last: 300 crawls, 1023
-    rips. PWM works, and any speed problem is in software.
+    Each track runs forward for two seconds, coasts, then runs back for two
+    seconds. Both should be equally fast. If so, the motor path is fine and any
+    fault is in software.
 
-WHAT IT MEANS IF THE TOP STEP IS SLOWER THAN THE ONE BELOW IT
-    The 950 and 1023 steps are there to catch exactly this. If 1023 is no
-    faster than 950 — or slower — the fault is electrical, not software: at full
-    duty the motors draw continuously, the pack sags, and the L298N's own ~2 V
-    drop grows with the current it is passing, so the motor can end up seeing
-    less voltage than it did at 93 %. That is a power problem — a stiffer pack
-    and heavier motor wiring — and no config value will work around it.
+IF A TRACK DOES NOT MOVE AT ALL
+    Check that side's wiring: the two direction pins, the enable pin, the motor
+    terminals, and the shared ground between the L298N and the board. If the
+    L298N's ENA/ENB jumper is fitted, the enable pin is tied to +5 V and this
+    test cannot control it — which is harmless here, since the robot holds that
+    pin HIGH anyway, but it means an enable wiring fault would be invisible.
 
-    This test always uses PWM, including at 1023 — the same as the robot does
-    by default. (If you have turned on config.MOTOR_FULL_IS_LEVEL, the robot
-    holds the enable pin HIGH at full duty instead and this test no longer
-    matches it at the top step.)
+IF BOTH TRACKS ARE SLOW
+    It is power, not code — this test is already giving them everything the
+    driver can pass. Measure at the motor terminals WHILE it is driving, not at
+    rest. The L298N drops ~2 V, so a 7.4 V pack leaves ~5.4 V at the motor and a
+    5 V bank leaves ~3 V, which will not move loaded tracks.
 
-WHAT IT MEANS IF EVERY STEP LOOKS THE SAME
-    The enable pin is not doing anything, and no config value will ever change
-    that. Almost always the L298N's ENA/ENB jumpers: those little plastic
-    shunts tie EN to +5 V, which pins the driver permanently on and makes it
-    ignore the PWM entirely. Pull them off and wire ENA -> MOTOR_R_EN and
-    ENB -> MOTOR_L_EN. Otherwise check those two wires and the board's ground.
-
-    (If nothing moves at all, that is a different fault: power or wiring.)
+IF A TRACK RUNS THE WRONG WAY
+    Swap that motor's two terminals, or swap its IN pins in config.py.
 """
 import utime
-from machine import Pin, PWM
+from machine import Pin
 
 import config
 
-STEPS = (300, 600, 850, 950, 1023)
 HOLD_MS = 2000
+PAUSE_MS = 700
 
 
 def _run(name, in_a, in_b, en_pin):
     a  = Pin(in_a, Pin.OUT)
     b  = Pin(in_b, Pin.OUT)
-    en = PWM(Pin(en_pin), freq=config.MOTOR_PWM_FREQ)
+    en = Pin(en_pin, Pin.OUT)
     print("\n--- %s track (IN %d/%d, EN %d) ---" % (name, in_a, in_b, en_pin))
     try:
-        a.value(1)
-        b.value(0)
-        for duty in STEPS:
-            pct = duty * 100 // 1023
-            print("  duty %4d  (%3d%% of full scale)" % (duty, pct))
-            en.duty(duty)
-            utime.sleep_ms(HOLD_MS)
+        en.value(1)             # held HIGH for the whole run, as the robot does
+        print("  forward")
+        a.value(1); b.value(0)
+        utime.sleep_ms(HOLD_MS)
+
+        print("  coast")
+        a.value(0); b.value(0)
+        utime.sleep_ms(PAUSE_MS)
+
+        print("  reverse")
+        a.value(0); b.value(1)
+        utime.sleep_ms(HOLD_MS)
     finally:
         # must run even on Ctrl-C, or the track keeps spinning
-        en.duty(0)
         a.value(0)
         b.value(0)
-        en.deinit()
+        en.value(0)
 
 
 try:
     _run("RIGHT", config.MOTOR_R_IN1, config.MOTOR_R_IN2, config.MOTOR_R_EN)
     _run("LEFT",  config.MOTOR_L_IN3, config.MOTOR_L_IN4, config.MOTOR_L_EN)
-    print("\nDone. Did the speed change between steps?")
-    print("  yes -> PWM works, the fault is in software")
-    print("  no  -> check the ENA/ENB jumpers (see the notes at the top of this file)")
+    print("\nDone. Did both tracks run both ways, at full speed?")
+    print("  yes -> the motor path is fine, any fault is in software")
+    print("  no  -> see the notes at the top of this file")
 except KeyboardInterrupt:
     print("\nstopped")
