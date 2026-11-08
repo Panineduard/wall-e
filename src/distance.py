@@ -11,6 +11,24 @@ _echo = Pin(config.DIST_ECHO, Pin.IN)
 # overlapping pings read each other's echo, so serialise them.
 _lock = _thread.allocate_lock()
 
+# Most recent good reading and when it was taken — read by the OLED so it can
+# show distance without pinging the sensor itself.
+_last = [None, 0]
+
+
+def _remember(cm):
+    if cm is not None:
+        _last[0] = cm
+        _last[1] = utime.ticks_ms()
+    return cm
+
+
+def last_cm(max_age_ms):
+    """Latest reading if it is younger than max_age_ms, else None."""
+    if _last[0] is None or utime.ticks_diff(utime.ticks_ms(), _last[1]) > max_age_ms:
+        return None
+    return int(_last[0])
+
 
 def _ping():
     """One raw measurement. Caller must hold _lock."""
@@ -28,7 +46,7 @@ def _ping():
 
 def read_cm():
     with _lock:
-        return _ping()
+        return _remember(_ping())
 
 
 def read_cm_median(samples=3):
@@ -44,7 +62,7 @@ def read_cm_median(samples=3):
     if not vals:
         return None
     vals.sort()
-    return vals[len(vals) // 2]
+    return _remember(vals[len(vals) // 2])
 
 
 def is_obstacle():

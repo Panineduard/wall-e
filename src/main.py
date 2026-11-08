@@ -7,6 +7,7 @@ import ai_client
 import storyteller
 import tts_stream
 import web_server
+import display
 import config
 
 # ── optional hardware ────────────────────────────────────────────────────────
@@ -143,6 +144,7 @@ def _set_follow(on):
         return
     web_server.set_follow(on)
     if on:
+        web_server.set_status(web_server.S_SPEAKING, "follow mode on")
         _speak(config.FOLLOW_GREETING)
         _follower.start()
         print("Follow: on")
@@ -193,6 +195,7 @@ def _talk():
         return
 
     print("Transcribing...")
+    web_server.set_status(web_server.S_THINKING, "hearing you")
     try:
         text = ai_client.transcribe(wav)
     except Exception as e:
@@ -203,6 +206,7 @@ def _talk():
         return
 
     print("Thinking...")
+    web_server.set_status(web_server.S_THINKING)
     if _servos:
         _servos.neck.write(120)
     try:
@@ -220,8 +224,7 @@ def _talk():
         _servos.neck.write(config.SERVO_NECK_CENTER)
 
     print("Speaking...")
-    if _servos:
-        _servos.wave(1)
+    web_server.set_status(web_server.S_SPEAKING)
     _mic_off()
     if _servos:
         _servos.start_talking()
@@ -283,7 +286,7 @@ def _converse(ws, duration_ms=86400000):
                 _follower.update()
                 if _follower.take_found():
                     _motors.stop()          # don't roll on while he talks
-                    web_server.set_status(web_server.S_SPEAKING)
+                    web_server.set_status(web_server.S_SPEAKING, "found you!")
                     _speak(config.FOLLOW_FOUND_PHRASE)
                     ws.ready()
         elif not _follower and config.ENABLE_DISTANCE and distance.is_obstacle():
@@ -342,6 +345,7 @@ def _run_dance(ws):
 
 def _disco(ws):
     _run_dance(ws)
+    web_server.set_status(web_server.S_THINKING, "how did I do?")
     try:
         outro, _ = ai_client.chat(
             "Ти Валлі — щойно станцював. Запитай як тобі вдалися танцювальні рухи. Одне коротке речення, без тегів.",
@@ -349,6 +353,7 @@ def _disco(ws):
         )
     except Exception:
         outro = "Ну як тобі мої танцювальні рухи?"
+    web_server.set_status(web_server.S_SPEAKING, "how did I do?")
     _speak(outro)
 
 
@@ -361,12 +366,14 @@ def _web_on_content(kind, key, status_fn):
         ("song", "smarahdove_nebo"):"Заспівай пісню Смарагдове небо повністю.",
     }
     prompt = prompts.get((kind, key), "Розкажи щось цікаве.")
-    status_fn(web_server.S_TALE if kind == "tale" else web_server.S_SONG)
+    name = (key or kind).replace("_", " ")     # ASCII key — the OLED has no Cyrillic
+    status_fn(web_server.S_THINKING, name)
     try:
         reply, _ = ai_client.chat(prompt, [])
     except Exception as e:
         print("LLM error:", e)
         return
+    status_fn(web_server.S_TALE if kind == "tale" else web_server.S_SONG, name)
     _mic_off()
     if _servos:
         _servos.start_talking()
@@ -396,19 +403,21 @@ def _print_reset_cause():
         if hasattr(machine, n) and getattr(machine, n) == rc:
             names.append(n)
     print("Reset cause:", rc, names or "(unmapped — see esp_reset_reason_t)")
+    return names[0] if names else str(rc)
 
 
 def main():
-    _print_reset_cause()
+    cause = _print_reset_cause()
+    display.start(_follower)
+    # a brownout is invisible on the power LED — put it where it can be seen
+    display.boot("booting", "BROWNOUT reset!" if cause == "BROWNOUT_RESET" else None)
     print("Wall-E booting... (7s upload window)")
     utime.sleep(7)
+    display.boot("WiFi...", config.WIFI_SSID)
     wifi_manager.connect()
     ip = wifi_manager.ip()
     print("WiFi OK —", ip)
     print("Web UI: http://" + ip)
-
-    if _servos:
-        _servos.calibrate()
 
     _ws = web_server.WebServer(_motors, None, None, servos=_servos)
     _ws.start()
@@ -416,6 +425,7 @@ def main():
     _mic_on()
     print("Ready. Open http://" + wifi_manager.ip())
     print("Greeting: asking GPT...")
+    display.boot("hello!", ip)
     greeting = None
     try:
         greeting, _ = ai_client.chat(
@@ -430,6 +440,7 @@ def main():
     print("Speaking greeting...")
     _speak(greeting)
     print("Greeting done")
+    display.boot(None)
     _converse(_ws)
 
 
