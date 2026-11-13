@@ -6,8 +6,9 @@ Prop the robot up so the tracks spin free, then watch them. This talks to the
 pins directly and deliberately bypasses motors.py, so nothing in the drive logic
 can colour the result.
 
-It holds the enable pin HIGH for the whole run and moves the tracks with the two
-direction pins alone: no PWM, no ramp, full power the instant it starts. That is
+The L298N's ENA/ENB jumpers are fitted (4-wire hookup), so the enable is always
+on and the tracks move with the two IN pins alone: no PWM, no ramp, full power
+the instant it starts. That is
 NOT how the robot drives — motors.py ramps every move, because starting flat out
 browns out the supply. This test is deliberately the worst case, which is what
 makes it a useful power diagnostic.
@@ -22,11 +23,9 @@ WHAT YOU SHOULD SEE
     fault is in software.
 
 IF A TRACK DOES NOT MOVE AT ALL
-    Check that side's wiring: the two direction pins, the enable pin, the motor
-    terminals, and the shared ground between the L298N and the board. If the
-    L298N's ENA/ENB jumper is fitted, the enable pin is tied to +5 V and this
-    test cannot control it — which is harmless here, since the robot holds that
-    pin HIGH anyway, but it means an enable wiring fault would be invisible.
+    Check that side's wiring: the two IN pins, the motor terminals, the shared
+    ground between the L298N and the board — and that the ENA/ENB jumper for
+    that side is fitted. Without it the enable floats and the track never runs.
 
 IF BOTH TRACKS ARE SLOW
     It is power, not code — this test is already giving them everything the
@@ -46,13 +45,11 @@ HOLD_MS = 2000
 PAUSE_MS = 700
 
 
-def _run(name, in_a, in_b, en_pin):
+def _run(name, in_a, in_b):
     a  = Pin(in_a, Pin.OUT)
     b  = Pin(in_b, Pin.OUT)
-    en = Pin(en_pin, Pin.OUT)
-    print("\n--- %s track (IN %d/%d, EN %d) ---" % (name, in_a, in_b, en_pin))
+    print("\n--- %s track (IN %d/%d) ---" % (name, in_a, in_b))
     try:
-        en.value(1)             # held HIGH for the whole run, as the robot does
         print("  forward")
         a.value(1); b.value(0)
         utime.sleep_ms(HOLD_MS)
@@ -68,12 +65,11 @@ def _run(name, in_a, in_b, en_pin):
         # must run even on Ctrl-C, or the track keeps spinning
         a.value(0)
         b.value(0)
-        en.value(0)
 
 
 try:
-    _run("RIGHT", config.MOTOR_R_IN1, config.MOTOR_R_IN2, config.MOTOR_R_EN)
-    _run("LEFT",  config.MOTOR_L_IN3, config.MOTOR_L_IN4, config.MOTOR_L_EN)
+    _run("RIGHT", config.MOTOR_R_IN1, config.MOTOR_R_IN2)
+    _run("LEFT",  config.MOTOR_L_IN3, config.MOTOR_L_IN4)
     print("\nDone. Did both tracks run both ways, at full speed?")
     print("  yes -> the motor path is fine, any fault is in software")
     print("  no  -> see the notes at the top of this file")

@@ -69,8 +69,8 @@ RX0, RX1 = 900, 1080         # right module column
 
 # ESP32 board
 add('<rect class="board" x="%d" y="70" width="%d" height="740" rx="10"/>' % (BX0, BX1 - BX0))
-text(640, 98, '<tspan class="ref">J1</tspan> TTGO T8 V1.7', "ttl", "middle")
-text(640, 116, "ESP32‑WROVER • 3.3 V логіка", "sub", "middle")
+text(640, 98, '<tspan class="ref">U1</tspan> ESP32‑S3 DevKitC‑1', "ttl", "middle")
+text(640, 116, "N16R8 • 3.3 V логіка, не 5 V‑толерантна", "sub", "middle")
 
 def bpin_l(y, name):
     add('<rect class="bpin" x="%d" y="%g" width="8" height="8"/>' % (BX0 - 4, y - 4))
@@ -90,15 +90,15 @@ def mpin_l(y, name, x=RX0):    # pin on a right-column module (left edge)
 
 # inside the board
 text(640, 490, "GPIO 0 — кнопка BOOT (на платі)", "note", "middle")
-text(640, 510, "вільні: GPIO 5, GPIO 18", "note", "middle")
+text(640, 510, "вільні: GPIO 6, 14, 16, 21, 39, 40, 47", "note", "middle")
 text(640, 530, "живлення — див. лист B", "note", "middle")
 
 # ── J2 OLED ──────────────────────────────────────────────────────────────────
 box(LX0, 70, LX1 - LX0, 165, "J2", "OLED 0.91″", "SSD1306 128×32, I²C 0x3C")
 mpin_r(125, "VCC"); rail(LX1, 125, "3V3", 1, "pwr3")
 mpin_r(155, "GND"); gnd_side(LX1, 155, 1)
-mpin_r(190, "SCL"); bpin_l(190, "GPIO 32"); wire([(LX1, 190), (BX0, 190)])
-mpin_r(220, "SDA"); bpin_l(220, "GPIO 25"); wire([(LX1, 220), (BX0, 220)])
+mpin_r(190, "SCL"); bpin_l(190, "GPIO 42"); wire([(LX1, 190), (BX0, 190)])
+mpin_r(220, "SDA"); bpin_l(220, "GPIO 41"); wire([(LX1, 220), (BX0, 220)])
 text(420, 184, "I2C_SCL", "net", "middle"); text(420, 214, "I2C_SDA", "net", "middle")
 
 # ── J3 INMP441 ───────────────────────────────────────────────────────────────
@@ -106,7 +106,7 @@ box(LX0, 265, LX1 - LX0, 210, "J3", "INMP441", "I²S MEMS мікрофон")
 mpin_r(305, "VDD"); rail(LX1, 305, "3V3", 1, "pwr3")
 mpin_r(335, "GND"); gnd_side(LX1, 335, 1)
 mpin_r(365, "L/R"); gnd_side(LX1, 365, 1)
-mpin_r(400, "SD"); bpin_l(400, "GPIO 33"); wire([(LX1, 400), (BX0, 400)])
+mpin_r(400, "SD"); bpin_l(400, "GPIO 12"); wire([(LX1, 400), (BX0, 400)])
 text(420, 394, "MIC_DATA", "net", "middle")
 mpin_r(430, "SCK")
 mpin_r(460, "WS")
@@ -116,20 +116,20 @@ AY = 520
 box(LX0, AY, LX1 - LX0, 255, "J4", "MAX98357A", "I²S підсилювач 3 W")
 mpin_r(560, "VIN"); rail(LX1, 560, "5V", 1, "pwr5")
 mpin_r(590, "GND"); gnd_side(LX1, 590, 1)
-mpin_r(630, "BCLK"); bpin_l(630, "GPIO 26"); wire([(LX1, 630), (BX0, 630)])
-mpin_r(660, "LRC");  bpin_l(660, "GPIO 22"); wire([(LX1, 660), (BX0, 660)])
-mpin_r(690, "DIN");  bpin_l(690, "GPIO 21"); wire([(LX1, 690), (BX0, 690)])
-mpin_r(720, "SD");   bpin_l(720, "GPIO 19"); wire([(LX1, 720), (BX0, 720)])
+mpin_r(630, "BCLK"); bpin_l(630, "GPIO 17"); wire([(LX1, 630), (BX0, 630)])
+mpin_r(660, "LRC");  bpin_l(660, "GPIO 18"); wire([(LX1, 660), (BX0, 660)])
+mpin_r(690, "DIN");  bpin_l(690, "GPIO 8"); wire([(LX1, 690), (BX0, 690)])
+mpin_r(720, "SD");   bpin_l(720, "GPIO 9"); wire([(LX1, 720), (BX0, 720)])
 mpin_r(750, "GAIN")
-wire([(LX1, 750), (350, 750), (350, 720)]); dot(350, 720)
-text(358, 766, "перемичка GAIN→SD = 15 dB", "val")
+res_h(LX1, 410, 750, "R3 100 kΩ"); gnd(410, 750)
+text(330, 772, "GAIN 15 dB", "val")
 text(485, 624, "I2S_BCLK", "net", "middle"); text(485, 654, "I2S_WS", "net", "middle")
 text(485, 684, "SPK_DATA", "net", "middle"); text(485, 714, "AMP_EN", "net", "middle")
 
-# shared clocks: mic SCK → BCLK net, mic WS → LRC net
-wire([(LX1, 430), (440, 430), (440, 630)]); dot(440, 630)
-wire([(LX1, 460), (400, 460)]); hop_v(400, 460, 660, 630); dot(400, 660)
-text(446, 520, "спільний", "val"); text(446, 534, "з J4", "val")
+# mic clocks on their own pins (the S3 has two I2S peripherals)
+bpin_l(430, "GPIO 10"); wire([(LX1, 430), (BX0, 430)])
+bpin_l(460, "GPIO 11"); wire([(LX1, 460), (BX0, 460)])
+text(420, 424, "MIC_BCLK", "net", "middle"); text(420, 454, "MIC_WS", "net", "middle")
 
 # speaker on the amp's left edge
 for y, n in ((630, "OUT+"), (680, "OUT−")):
@@ -143,14 +143,13 @@ text(60, 700, "LS1", "ref2", "middle"); text(60, 714, "4–8 Ω", "val", "middle
 
 # ── J5 L298N ─────────────────────────────────────────────────────────────────
 box(RX0, 62, RX1 - RX0, 428, "J5", "L298N", "здвоєний H‑міст")
-rows = ((130, "IN1", "GPIO 27", "R_IN1"), (160, "IN2", "GPIO 4", "R_IN2"),
-        (190, "ENA", "GPIO 14", "R_PWM"), (270, "IN3", "GPIO 13", "L_IN3"),
-        (300, "IN4", "GPIO 12", "L_IN4"), (330, "ENB", "GPIO 15", "L_PWM"))
+rows = ((130, "IN1", "GPIO 4", "R_PWM_F"), (160, "IN2", "GPIO 5", "R_PWM_B"),
+        (270, "IN3", "GPIO 7", "L_PWM_F"), (300, "IN4", "GPIO 15", "L_PWM_B"))
 for y, p, g, net in rows:
     mpin_l(y, p); bpin_r(y, g); wire([(BX1, y), (RX0, y)])
     text(850, y - 6, net, "net", "middle")
-for y in (190, 330):            # 10 kΩ pull-downs keep the tracks still at boot
-    dot(800, y); res_v(800, y, y + 52, "10 kΩ"); gnd(800, y + 52)
+for y, p in ((190, "ENA"), (330, "ENB")):   # 4-wire: enable tied HIGH on the module
+    mpin_l(y, p); text(RX0 - 8, y + 4, "перемичка на 5V", "val", "end")
 mpin_l(400, "+5V"); rail(RX0, 400, "5V", -1, "pwr5")
 mpin_l(430, "GND"); gnd_side(RX0, 430, -1)
 mpin_l(460, "VS (12V)"); rail(RX0, 460, "V_MOT", -1, "pmot")
@@ -171,7 +170,7 @@ motor(285, 385, 335, ("3", "4", "M2"), "ліва")
 
 # ── J6 neck servo ────────────────────────────────────────────────────────────
 box(RX0, 512, RX1 - RX0, 123, "J6", "Серво шиї", "PWM 50 Hz")
-mpin_l(570, "SIG"); bpin_r(570, "GPIO 23"); wire([(BX1, 570), (RX0, 570)])
+mpin_l(570, "SIG"); bpin_r(570, "GPIO 13"); wire([(BX1, 570), (RX0, 570)])
 text(850, 564, "SERVO_NECK", "net", "middle")
 mpin_l(600, "V+"); rail(RX0, 600, "5V", -1, "pwr5")
 mpin_l(625, "GND"); gnd_side(RX0, 625, -1)
@@ -182,7 +181,7 @@ mpin_l(705, "VCC"); rail(RX0, 705, "5V", -1, "pwr5")
 mpin_l(730, "GND"); gnd_side(RX0, 730, -1)
 mpin_l(760, "TRIG"); bpin_r(760, "GPIO 2"); wire([(BX1, 760), (RX0, 760)])
 text(800, 754, "DIST_TRIG", "net", "middle")
-mpin_l(790, "ECHO"); bpin_r(790, "GPIO 36 (VP)")
+mpin_l(790, "ECHO"); bpin_r(790, "GPIO 1")
 res_h(RX0, 830, 790, "R1 1 kΩ"); dot(830, 790); wire([(830, 790), (BX1, 790)])
 res_v(830, 790, 838, "R2 2 kΩ"); gnd(830, 838)
 
@@ -202,7 +201,7 @@ def pbox(x, y, w, h, title, sub, cls="mod"):
 pbox(30, 60, 190, 60, "USB 5 V / акумулятор", "живлення плати", "src")
 pbox(30, 330, 190, 60, "Моторний пак", "7.4 V 2S LiPo або 6×AA", "srcm")
 wire([(220, 90), (290, 90)], "pwr5")
-pbox(290, 60, 170, 160, '<tspan class="ref">J1</tspan> TTGO T8', "регулятор 3.3 V на платі", "board")
+pbox(290, 60, 170, 160, '<tspan class="ref">U1</tspan> ESP32‑S3', "регулятор 3.3 V на платі", "board")
 text(452, 154, "5V", "gpio", "end"); text(452, 194, "3V3", "gpio", "end")
 
 # 5 V rail
@@ -229,23 +228,26 @@ POWER = "\n".join(S)
 
 # ── page ─────────────────────────────────────────────────────────────────────
 PINS = [
-    ("J2 OLED 0.91″", "SCL / SDA", "32 / 25", "I²C; підтягування вже на модулі"),
+    ("J2 OLED 0.91″", "SCL / SDA", "42 / 41", "I²C; підтягування вже на модулі"),
     ("J2 OLED 0.91″", "VCC / GND", "3V3 / GND", "лише 3.3 V — тоді й лінії I²C 3.3 V"),
-    ("J3 INMP441", "SCK / WS", "26 / 22", "<b>спільні з J4</b> BCLK / LRC"),
-    ("J3 INMP441", "SD", "33", "дані мікрофона"),
+    ("J3 INMP441", "SCK / WS", "10 / 11", "власні піни I²S"),
+    ("J3 INMP441", "SD", "12", "дані мікрофона"),
     ("J3 INMP441", "VDD / GND / L/R", "3V3 / GND / GND", "L/R на GND обов’язково"),
-    ("J4 MAX98357A", "BCLK / LRC / DIN", "26 / 22 / 21", "I²S вихід"),
-    ("J4 MAX98357A", "SD", "19", "HIGH = увімкнено; GAIN перемкнути на SD"),
+    ("J4 MAX98357A", "BCLK / LRC / DIN", "17 / 18 / 8", "I²S вихід"),
+    ("J4 MAX98357A", "SD", "9", "HIGH = увімкнено"),
+    ("J4 MAX98357A", "GAIN", "—", "100 kΩ на GND = 15 dB (макс.)"),
     ("J4 MAX98357A", "VIN / GND", "5V / GND", "динамік між OUT+ і OUT−"),
-    ("J5 L298N права", "IN1 / IN2 / ENA", "27 / 4 / 14", "ENA: 10 kΩ на GND"),
-    ("J5 L298N ліва", "IN3 / IN4 / ENB", "13 / 12 / 15", "ENB: 10 kΩ на GND"),
-    ("J5 L298N", "+5V / GND / VS", "5V / GND / пак", "перемички ENA/ENB зняти"),
-    ("J6 серво шиї", "SIG / V+ / GND", "23 / 5V / GND", "PWM 50 Hz"),
+    ("J5 L298N права", "IN1 / IN2", "4 / 5", "ШІМ: вперед / назад"),
+    ("J5 L298N ліва", "IN3 / IN4", "7 / 15", "ШІМ: вперед / назад"),
+    ("J5 L298N", "ENA / ENB", "—", "перемички <b>залишити</b>"),
+    ("J5 L298N", "+5V / GND / VS", "5V / GND / пак", ""),
+    ("J6 серво шиї", "SIG / V+ / GND", "13 / 5V / GND", "PWM 50 Hz"),
     ("J7 HC‑SR04", "TRIG", "2", ""),
-    ("J7 HC‑SR04", "ECHO", "36 (VP) через R1/R2", "дільник 5 V → 3.3 V"),
+    ("J7 HC‑SR04", "ECHO", "1 через R1/R2", "дільник 5 V → 3.3 V"),
     ("J7 HC‑SR04", "VCC / GND", "5V / GND", ""),
     ("— кнопка BOOT", "на платі", "0", "утримати при старті → REPL"),
-    ("— вільні", "", "5, 18", "колишні серво рук"),
+    ("— вільні", "", "6, 14, 16, 21, 39, 40, 47", "на майбутнє"),
+    ("— НЕ використовувати", "", "26–37, 19/20, 43/44, 3, 45, 46, 38, 48", "пам'ять, USB, UART, старт, RGB‑LED"),
 ]
 rows = "\n".join("<tr><td>%s</td><td>%s</td><td class='mono'>%s</td><td>%s</td></tr>" % r for r in PINS)
 
@@ -346,12 +348,12 @@ footer{color:var(--muted);font-size:.85rem;margin-top:18px}
 </section>
 
 <div class="cards">
-<div class="card"><h3>Спільні такти мікрофона й підсилювача</h3><p>SCK і WS мікрофона під’єднані паралельно до BCLK/LRC підсилювача (GPIO 26/22), щоб звільнити GPIO 32/25 для дисплея. Це працює, бо мікрофон і динамік ніколи не працюють одночасно: перед кожним відтворенням код вимикає мікрофон.</p></div>
-<div class="card"><h3>Дільник ECHO</h3><p>ECHO датчика HC‑SR04 видає 5 V, а GPIO 36 витримує лише 3.3 V. R1 1 kΩ послідовно, R2 2 kΩ від вузла на GND — на GPIO 36 виходить ≈3.3 V. GPIO 36 позначений на платі як <b>VP</b> / <b>SVP</b>.</p></div>
-<div class="card"><h3>L298N: ENA / ENB</h3><p>Перемички ENA та ENB зняти — швидкістю керує PWM з GPIO 14/15. Резистори 10 kΩ на GND тримають мотори вимкненими, поки плата завантажується.</p></div>
+<div class="card"><h3>Плата ESP32‑S3 DevKitC‑1 N16R8</h3><p>Замінила TTGO T8, у якої перестав відповідати чип пам'яті (ймовірно, через стрибки живлення від моторів). Мікрофон і підсилювач тепер на окремих пінах. Піни 26–37 зайняті пам'яттю, 19/20 — USB: їх не чіпати.</p></div>
+<div class="card"><h3>Дільник ECHO</h3><p>ECHO датчика HC‑SR04 видає 5 V, а жоден пін ESP32‑S3 не витримує більше 3.3 V. R1 1 kΩ послідовно, R2 2 kΩ від вузла на GND — на GPIO 1 виходить ≈3.3 V.</p></div>
+<div class="card"><h3>L298N: 4 дроти</h3><p>Перемички ENA та ENB залишаються на модулі, тож міст завжди увімкнений. Напрямок і швидкість задає ШІМ на IN‑пінах: вперед — ШІМ на IN1 (IN3), а IN2 (IN4) у нулі; назад — навпаки; обидва в нулі — мотор вільно зупиняється.</p></div>
 <div class="card warn"><h3>L298N: перемичка 5V‑EN</h3><p>Якщо перемичку стабілізатора на L298N встановлено, його клема +5V стає <b>виходом</b>. Тоді не з’єднуйте її з 5V плати — двоє джерел на одній шині. Або зніміть перемичку, або залиште клему +5V непід’єднаною.</p></div>
 <div class="card warn"><h3>Моторний пак — окремо</h3><p>L298N «з’їдає» ≈2 V, тому від 5 V мотори майже не їдуть. Пак 7.4 V на клему VS, мінус пака — на спільну GND. Скидання плати під час руху — це зазвичай просідання живлення (brownout).</p></div>
-<div class="card warn"><h3>Контакти завантаження</h3><p>GPIO 2, 12 і 15 зчитуються під час старту. Особливо GPIO 12 (IN4): якщо при ввімкненні на ньому HIGH, плата не завантажиться. Якщо плата не стартує з під’єднаним L298N — перевірте цей контакт першим.</p></div>
+<div class="card warn"><h3>Захист нової плати</h3><p>Моторам — окремий акумулятор, платі — окремий понижувальний перетворювач 5 V. Конденсатор 470–1000 µF на шину 5 V біля драйвера моторів. Не живіть плату одночасно від USB і від 5 V‑піна без потреби.</p></div>
 </div>
 
 <h2>Таблиця контактів</h2>
