@@ -75,10 +75,10 @@ footer{color:var(--muted);font-size:.85rem;margin-top:18px}
 <header><b>Лист A · сигнальні з’єднання</b><span>ESP32 у центрі • ліворуч дисплей і аудіо • праворуч рух і датчик</span></header>
 <svg viewBox="0 0 1280 870" role="img" aria-label="Сигнальна схема Wall-E">
 <rect class="board" x="520" y="70" width="240" height="740" rx="10"/>
-<text class="ttl" x="640" y="98" text-anchor="middle"><tspan class="ref">J1</tspan> TTGO T8 V1.7</text>
-<text class="sub" x="640" y="116" text-anchor="middle">ESP32‑WROVER • 3.3 V логіка</text>
+<text class="ttl" x="640" y="98" text-anchor="middle"><tspan class="ref">U1</tspan> ESP32‑S3 DevKitC‑1</text>
+<text class="sub" x="640" y="116" text-anchor="middle">N16R8 • 3.3 V логіка, не 5 V‑толерантна</text>
 <text class="note" x="640" y="490" text-anchor="middle">GPIO 0 — кнопка BOOT (на платі)</text>
-<text class="note" x="640" y="510" text-anchor="middle">вільні: GPIO 5, GPIO 18</text>
+<text class="note" x="640" y="510" text-anchor="middle">вільні: GPIO 6, 14, 16, 21, 39, 40, 47</text>
 <text class="note" x="640" y="530" text-anchor="middle">живлення — див. лист B</text>
 <rect class="mod" x="120" y="70" width="200" height="165" rx="6"/>
 <text class="ttl" x="132" y="92" text-anchor="start"><tspan class="ref">J2</tspan> OLED 0.91″</text>
@@ -95,12 +95,12 @@ footer{color:var(--muted);font-size:.85rem;margin-top:18px}
 <rect class="mpin" x="316" y="186" width="8" height="8"/>
 <text class="pin" x="310" y="194" text-anchor="end">SCL</text>
 <rect class="bpin" x="516" y="186" width="8" height="8"/>
-<text class="gpio" x="530" y="194" text-anchor="start">GPIO 32</text>
+<text class="gpio" x="530" y="194" text-anchor="start">GPIO 42</text>
 <path class="w sig" d="M320 190 L520 190"/>
 <rect class="mpin" x="316" y="216" width="8" height="8"/>
 <text class="pin" x="310" y="224" text-anchor="end">SDA</text>
 <rect class="bpin" x="516" y="216" width="8" height="8"/>
-<text class="gpio" x="530" y="224" text-anchor="start">GPIO 25</text>
+<text class="gpio" x="530" y="224" text-anchor="start">GPIO 41</text>
 <path class="w sig" d="M320 220 L520 220"/>
 <text class="net" x="420" y="184" text-anchor="middle">I2C_SCL</text>
 <text class="net" x="420" y="214" text-anchor="middle">I2C_SDA</text>
@@ -123,7 +123,7 @@ footer{color:var(--muted);font-size:.85rem;margin-top:18px}
 <rect class="mpin" x="316" y="396" width="8" height="8"/>
 <text class="pin" x="310" y="404" text-anchor="end">SD</text>
 <rect class="bpin" x="516" y="396" width="8" height="8"/>
-<text class="gpio" x="530" y="404" text-anchor="start">GPIO 33</text>
+<text class="gpio" x="530" y="404" text-anchor="start">GPIO 12</text>
 <path class="w sig" d="M320 400 L520 400"/>
 <text class="net" x="420" y="394" text-anchor="middle">MIC_DATA</text>
 <rect class="mpin" x="316" y="426" width="8" height="8"/>
@@ -145,39 +145,43 @@ footer{color:var(--muted);font-size:.85rem;margin-top:18px}
 <rect class="mpin" x="316" y="626" width="8" height="8"/>
 <text class="pin" x="310" y="634" text-anchor="end">BCLK</text>
 <rect class="bpin" x="516" y="626" width="8" height="8"/>
-<text class="gpio" x="530" y="634" text-anchor="start">GPIO 26</text>
+<text class="gpio" x="530" y="634" text-anchor="start">GPIO 17</text>
 <path class="w sig" d="M320 630 L520 630"/>
 <rect class="mpin" x="316" y="656" width="8" height="8"/>
 <text class="pin" x="310" y="664" text-anchor="end">LRC</text>
 <rect class="bpin" x="516" y="656" width="8" height="8"/>
-<text class="gpio" x="530" y="664" text-anchor="start">GPIO 22</text>
+<text class="gpio" x="530" y="664" text-anchor="start">GPIO 18</text>
 <path class="w sig" d="M320 660 L520 660"/>
 <rect class="mpin" x="316" y="686" width="8" height="8"/>
 <text class="pin" x="310" y="694" text-anchor="end">DIN</text>
 <rect class="bpin" x="516" y="686" width="8" height="8"/>
-<text class="gpio" x="530" y="694" text-anchor="start">GPIO 21</text>
+<text class="gpio" x="530" y="694" text-anchor="start">GPIO 8</text>
 <path class="w sig" d="M320 690 L520 690"/>
 <rect class="mpin" x="316" y="716" width="8" height="8"/>
 <text class="pin" x="310" y="724" text-anchor="end">SD</text>
 <rect class="bpin" x="516" y="716" width="8" height="8"/>
-<text class="gpio" x="530" y="724" text-anchor="start">GPIO 19</text>
+<text class="gpio" x="530" y="724" text-anchor="start">GPIO 9</text>
 <path class="w sig" d="M320 720 L520 720"/>
 <rect class="mpin" x="316" y="746" width="8" height="8"/>
 <text class="pin" x="310" y="754" text-anchor="end">GAIN</text>
-<path class="w sig" d="M320 750 L350 750 L350 720"/>
-<circle class="jn" cx="350" cy="720" r="4"/>
-<text class="val" x="358" y="766" text-anchor="start">перемичка GAIN→SD = 15 dB</text>
+<path class="w sig" d="M320 750 L347 750"/>
+<path class="w sig" d="M383 750 L410 750"/>
+<rect class="res" x="347" y="744" width="36" height="12"/>
+<text class="val" x="365" y="739" text-anchor="middle">R3 100 kΩ</text>
+<path class="w pwr0" d="M410 750 V760 M401 760 H419 M404 764 H416 M407 768 H413"/>
+<text class="val" x="330" y="772" text-anchor="start">GAIN 15 dB</text>
 <text class="net" x="485" y="624" text-anchor="middle">I2S_BCLK</text>
 <text class="net" x="485" y="654" text-anchor="middle">I2S_WS</text>
 <text class="net" x="485" y="684" text-anchor="middle">SPK_DATA</text>
 <text class="net" x="485" y="714" text-anchor="middle">AMP_EN</text>
-<path class="w sig" d="M320 430 L440 430 L440 630"/>
-<circle class="jn" cx="440" cy="630" r="4"/>
-<path class="w sig" d="M320 460 L400 460"/>
-<path class="w sig" d="M400 460 V623 A7 7 0 0 0 400 637 V660"/>
-<circle class="jn" cx="400" cy="660" r="4"/>
-<text class="val" x="446" y="520" text-anchor="start">спільний</text>
-<text class="val" x="446" y="534" text-anchor="start">з J4</text>
+<rect class="bpin" x="516" y="426" width="8" height="8"/>
+<text class="gpio" x="530" y="434" text-anchor="start">GPIO 10</text>
+<path class="w sig" d="M320 430 L520 430"/>
+<rect class="bpin" x="516" y="456" width="8" height="8"/>
+<text class="gpio" x="530" y="464" text-anchor="start">GPIO 11</text>
+<path class="w sig" d="M320 460 L520 460"/>
+<text class="net" x="420" y="424" text-anchor="middle">MIC_BCLK</text>
+<text class="net" x="420" y="454" text-anchor="middle">MIC_WS</text>
 <rect class="mpin" x="116" y="626" width="8" height="8"/>
 <text class="pin" x="130" y="634" text-anchor="start">OUT+</text>
 <rect class="mpin" x="116" y="676" width="8" height="8"/>
@@ -194,51 +198,33 @@ footer{color:var(--muted);font-size:.85rem;margin-top:18px}
 <rect class="mpin" x="896" y="126" width="8" height="8"/>
 <text class="pin" x="910" y="134" text-anchor="start">IN1</text>
 <rect class="bpin" x="756" y="126" width="8" height="8"/>
-<text class="gpio" x="750" y="134" text-anchor="end">GPIO 27</text>
+<text class="gpio" x="750" y="134" text-anchor="end">GPIO 4</text>
 <path class="w sig" d="M760 130 L900 130"/>
-<text class="net" x="850" y="124" text-anchor="middle">R_IN1</text>
+<text class="net" x="850" y="124" text-anchor="middle">R_PWM_F</text>
 <rect class="mpin" x="896" y="156" width="8" height="8"/>
 <text class="pin" x="910" y="164" text-anchor="start">IN2</text>
 <rect class="bpin" x="756" y="156" width="8" height="8"/>
-<text class="gpio" x="750" y="164" text-anchor="end">GPIO 4</text>
+<text class="gpio" x="750" y="164" text-anchor="end">GPIO 5</text>
 <path class="w sig" d="M760 160 L900 160"/>
-<text class="net" x="850" y="154" text-anchor="middle">R_IN2</text>
-<rect class="mpin" x="896" y="186" width="8" height="8"/>
-<text class="pin" x="910" y="194" text-anchor="start">ENA</text>
-<rect class="bpin" x="756" y="186" width="8" height="8"/>
-<text class="gpio" x="750" y="194" text-anchor="end">GPIO 14</text>
-<path class="w sig" d="M760 190 L900 190"/>
-<text class="net" x="850" y="184" text-anchor="middle">R_PWM</text>
+<text class="net" x="850" y="154" text-anchor="middle">R_PWM_B</text>
 <rect class="mpin" x="896" y="266" width="8" height="8"/>
 <text class="pin" x="910" y="274" text-anchor="start">IN3</text>
 <rect class="bpin" x="756" y="266" width="8" height="8"/>
-<text class="gpio" x="750" y="274" text-anchor="end">GPIO 13</text>
+<text class="gpio" x="750" y="274" text-anchor="end">GPIO 7</text>
 <path class="w sig" d="M760 270 L900 270"/>
-<text class="net" x="850" y="264" text-anchor="middle">L_IN3</text>
+<text class="net" x="850" y="264" text-anchor="middle">L_PWM_F</text>
 <rect class="mpin" x="896" y="296" width="8" height="8"/>
 <text class="pin" x="910" y="304" text-anchor="start">IN4</text>
 <rect class="bpin" x="756" y="296" width="8" height="8"/>
-<text class="gpio" x="750" y="304" text-anchor="end">GPIO 12</text>
+<text class="gpio" x="750" y="304" text-anchor="end">GPIO 15</text>
 <path class="w sig" d="M760 300 L900 300"/>
-<text class="net" x="850" y="294" text-anchor="middle">L_IN4</text>
+<text class="net" x="850" y="294" text-anchor="middle">L_PWM_B</text>
+<rect class="mpin" x="896" y="186" width="8" height="8"/>
+<text class="pin" x="910" y="194" text-anchor="start">ENA</text>
+<text class="val" x="892" y="194" text-anchor="end">перемичка на 5V</text>
 <rect class="mpin" x="896" y="326" width="8" height="8"/>
 <text class="pin" x="910" y="334" text-anchor="start">ENB</text>
-<rect class="bpin" x="756" y="326" width="8" height="8"/>
-<text class="gpio" x="750" y="334" text-anchor="end">GPIO 15</text>
-<path class="w sig" d="M760 330 L900 330"/>
-<text class="net" x="850" y="324" text-anchor="middle">L_PWM</text>
-<circle class="jn" cx="800" cy="190" r="4"/>
-<path class="w sig" d="M800 190 L800 198"/>
-<path class="w sig" d="M800 234 L800 242"/>
-<rect class="res" x="794" y="198" width="12" height="36"/>
-<text class="val" x="811" y="220" text-anchor="start">10 kΩ</text>
-<path class="w pwr0" d="M800 242 V252 M791 252 H809 M794 256 H806 M797 260 H803"/>
-<circle class="jn" cx="800" cy="330" r="4"/>
-<path class="w sig" d="M800 330 L800 338"/>
-<path class="w sig" d="M800 374 L800 382"/>
-<rect class="res" x="794" y="338" width="12" height="36"/>
-<text class="val" x="811" y="360" text-anchor="start">10 kΩ</text>
-<path class="w pwr0" d="M800 382 V392 M791 392 H809 M794 396 H806 M797 400 H803"/>
+<text class="val" x="892" y="334" text-anchor="end">перемичка на 5V</text>
 <rect class="mpin" x="896" y="396" width="8" height="8"/>
 <text class="pin" x="910" y="404" text-anchor="start">+5V</text>
 <path class="w pwr5" d="M900 400 L874 400"/>
@@ -279,7 +265,7 @@ footer{color:var(--muted);font-size:.85rem;margin-top:18px}
 <rect class="mpin" x="896" y="566" width="8" height="8"/>
 <text class="pin" x="910" y="574" text-anchor="start">SIG</text>
 <rect class="bpin" x="756" y="566" width="8" height="8"/>
-<text class="gpio" x="750" y="574" text-anchor="end">GPIO 23</text>
+<text class="gpio" x="750" y="574" text-anchor="end">GPIO 13</text>
 <path class="w sig" d="M760 570 L900 570"/>
 <text class="net" x="850" y="564" text-anchor="middle">SERVO_NECK</text>
 <rect class="mpin" x="896" y="596" width="8" height="8"/>
@@ -312,7 +298,7 @@ footer{color:var(--muted);font-size:.85rem;margin-top:18px}
 <rect class="mpin" x="896" y="786" width="8" height="8"/>
 <text class="pin" x="910" y="794" text-anchor="start">ECHO</text>
 <rect class="bpin" x="756" y="786" width="8" height="8"/>
-<text class="gpio" x="750" y="794" text-anchor="end">GPIO 36 (VP)</text>
+<text class="gpio" x="750" y="794" text-anchor="end">GPIO 1</text>
 <path class="w sig" d="M900 790 L847 790"/>
 <path class="w sig" d="M883 790 L830 790"/>
 <rect class="res" x="847" y="784" width="36" height="12"/>
@@ -347,7 +333,7 @@ footer{color:var(--muted);font-size:.85rem;margin-top:18px}
 <text class="sub" x="125" y="369" text-anchor="middle">7.4 V 2S LiPo або 6×AA</text>
 <path class="w pwr5" d="M220 90 L290 90"/>
 <rect class="board" x="290" y="60" width="170" height="160" rx="6"/>
-<text class="ttl" x="375" y="82" text-anchor="middle"><tspan class="ref">J1</tspan> TTGO T8</text>
+<text class="ttl" x="375" y="82" text-anchor="middle"><tspan class="ref">U1</tspan> ESP32‑S3</text>
 <text class="sub" x="375" y="99" text-anchor="middle">регулятор 3.3 V на платі</text>
 <text class="gpio" x="452" y="154" text-anchor="end">5V</text>
 <text class="gpio" x="452" y="194" text-anchor="end">3V3</text>
@@ -399,35 +385,38 @@ footer{color:var(--muted);font-size:.85rem;margin-top:18px}
 </section>
 
 <div class="cards">
-<div class="card"><h3>Спільні такти мікрофона й підсилювача</h3><p>SCK і WS мікрофона під’єднані паралельно до BCLK/LRC підсилювача (GPIO 26/22), щоб звільнити GPIO 32/25 для дисплея. Це працює, бо мікрофон і динамік ніколи не працюють одночасно: перед кожним відтворенням код вимикає мікрофон.</p></div>
-<div class="card"><h3>Дільник ECHO</h3><p>ECHO датчика HC‑SR04 видає 5 V, а GPIO 36 витримує лише 3.3 V. R1 1 kΩ послідовно, R2 2 kΩ від вузла на GND — на GPIO 36 виходить ≈3.3 V. GPIO 36 позначений на платі як <b>VP</b> / <b>SVP</b>.</p></div>
-<div class="card"><h3>L298N: ENA / ENB</h3><p>Перемички ENA та ENB зняти — швидкістю керує PWM з GPIO 14/15. Резистори 10 kΩ на GND тримають мотори вимкненими, поки плата завантажується.</p></div>
+<div class="card"><h3>Плата ESP32‑S3 DevKitC‑1 N16R8</h3><p>Замінила TTGO T8, у якої перестав відповідати чип пам'яті (ймовірно, через стрибки живлення від моторів). Мікрофон і підсилювач тепер на окремих пінах. Піни 26–37 зайняті пам'яттю, 19/20 — USB: їх не чіпати.</p></div>
+<div class="card"><h3>Дільник ECHO</h3><p>ECHO датчика HC‑SR04 видає 5 V, а жоден пін ESP32‑S3 не витримує більше 3.3 V. R1 1 kΩ послідовно, R2 2 kΩ від вузла на GND — на GPIO 1 виходить ≈3.3 V.</p></div>
+<div class="card"><h3>L298N: 4 дроти</h3><p>Перемички ENA та ENB залишаються на модулі, тож міст завжди увімкнений. Напрямок і швидкість задає ШІМ на IN‑пінах: вперед — ШІМ на IN1 (IN3), а IN2 (IN4) у нулі; назад — навпаки; обидва в нулі — мотор вільно зупиняється.</p></div>
 <div class="card warn"><h3>L298N: перемичка 5V‑EN</h3><p>Якщо перемичку стабілізатора на L298N встановлено, його клема +5V стає <b>виходом</b>. Тоді не з’єднуйте її з 5V плати — двоє джерел на одній шині. Або зніміть перемичку, або залиште клему +5V непід’єднаною.</p></div>
 <div class="card warn"><h3>Моторний пак — окремо</h3><p>L298N «з’їдає» ≈2 V, тому від 5 V мотори майже не їдуть. Пак 7.4 V на клему VS, мінус пака — на спільну GND. Скидання плати під час руху — це зазвичай просідання живлення (brownout).</p></div>
-<div class="card warn"><h3>Контакти завантаження</h3><p>GPIO 2, 12 і 15 зчитуються під час старту. Особливо GPIO 12 (IN4): якщо при ввімкненні на ньому HIGH, плата не завантажиться. Якщо плата не стартує з під’єднаним L298N — перевірте цей контакт першим.</p></div>
+<div class="card warn"><h3>Захист нової плати</h3><p>Моторам — окремий акумулятор, платі — окремий понижувальний перетворювач 5 V. Конденсатор 470–1000 µF на шину 5 V біля драйвера моторів. Не живіть плату одночасно від USB і від 5 V‑піна без потреби.</p></div>
 </div>
 
 <h2>Таблиця контактів</h2>
 <div class="tablewrap"><table>
 <thead><tr><th>Модуль</th><th>Контакт</th><th>GPIO / шина</th><th>Примітка</th></tr></thead>
 <tbody>
-<tr><td>J2 OLED 0.91″</td><td>SCL / SDA</td><td class='mono'>32 / 25</td><td>I²C; підтягування вже на модулі</td></tr>
+<tr><td>J2 OLED 0.91″</td><td>SCL / SDA</td><td class='mono'>42 / 41</td><td>I²C; підтягування вже на модулі</td></tr>
 <tr><td>J2 OLED 0.91″</td><td>VCC / GND</td><td class='mono'>3V3 / GND</td><td>лише 3.3 V — тоді й лінії I²C 3.3 V</td></tr>
-<tr><td>J3 INMP441</td><td>SCK / WS</td><td class='mono'>26 / 22</td><td><b>спільні з J4</b> BCLK / LRC</td></tr>
-<tr><td>J3 INMP441</td><td>SD</td><td class='mono'>33</td><td>дані мікрофона</td></tr>
+<tr><td>J3 INMP441</td><td>SCK / WS</td><td class='mono'>10 / 11</td><td>власні піни I²S</td></tr>
+<tr><td>J3 INMP441</td><td>SD</td><td class='mono'>12</td><td>дані мікрофона</td></tr>
 <tr><td>J3 INMP441</td><td>VDD / GND / L/R</td><td class='mono'>3V3 / GND / GND</td><td>L/R на GND обов’язково</td></tr>
-<tr><td>J4 MAX98357A</td><td>BCLK / LRC / DIN</td><td class='mono'>26 / 22 / 21</td><td>I²S вихід</td></tr>
-<tr><td>J4 MAX98357A</td><td>SD</td><td class='mono'>19</td><td>HIGH = увімкнено; GAIN перемкнути на SD</td></tr>
+<tr><td>J4 MAX98357A</td><td>BCLK / LRC / DIN</td><td class='mono'>17 / 18 / 8</td><td>I²S вихід</td></tr>
+<tr><td>J4 MAX98357A</td><td>SD</td><td class='mono'>9</td><td>HIGH = увімкнено</td></tr>
+<tr><td>J4 MAX98357A</td><td>GAIN</td><td class='mono'>—</td><td>100 kΩ на GND = 15 dB (макс.)</td></tr>
 <tr><td>J4 MAX98357A</td><td>VIN / GND</td><td class='mono'>5V / GND</td><td>динамік між OUT+ і OUT−</td></tr>
-<tr><td>J5 L298N права</td><td>IN1 / IN2 / ENA</td><td class='mono'>27 / 4 / 14</td><td>ENA: 10 kΩ на GND</td></tr>
-<tr><td>J5 L298N ліва</td><td>IN3 / IN4 / ENB</td><td class='mono'>13 / 12 / 15</td><td>ENB: 10 kΩ на GND</td></tr>
-<tr><td>J5 L298N</td><td>+5V / GND / VS</td><td class='mono'>5V / GND / пак</td><td>перемички ENA/ENB зняти</td></tr>
-<tr><td>J6 серво шиї</td><td>SIG / V+ / GND</td><td class='mono'>23 / 5V / GND</td><td>PWM 50 Hz</td></tr>
+<tr><td>J5 L298N права</td><td>IN1 / IN2</td><td class='mono'>4 / 5</td><td>ШІМ: вперед / назад</td></tr>
+<tr><td>J5 L298N ліва</td><td>IN3 / IN4</td><td class='mono'>7 / 15</td><td>ШІМ: вперед / назад</td></tr>
+<tr><td>J5 L298N</td><td>ENA / ENB</td><td class='mono'>—</td><td>перемички <b>залишити</b></td></tr>
+<tr><td>J5 L298N</td><td>+5V / GND / VS</td><td class='mono'>5V / GND / пак</td><td></td></tr>
+<tr><td>J6 серво шиї</td><td>SIG / V+ / GND</td><td class='mono'>13 / 5V / GND</td><td>PWM 50 Hz</td></tr>
 <tr><td>J7 HC‑SR04</td><td>TRIG</td><td class='mono'>2</td><td></td></tr>
-<tr><td>J7 HC‑SR04</td><td>ECHO</td><td class='mono'>36 (VP) через R1/R2</td><td>дільник 5 V → 3.3 V</td></tr>
+<tr><td>J7 HC‑SR04</td><td>ECHO</td><td class='mono'>1 через R1/R2</td><td>дільник 5 V → 3.3 V</td></tr>
 <tr><td>J7 HC‑SR04</td><td>VCC / GND</td><td class='mono'>5V / GND</td><td></td></tr>
 <tr><td>— кнопка BOOT</td><td>на платі</td><td class='mono'>0</td><td>утримати при старті → REPL</td></tr>
-<tr><td>— вільні</td><td></td><td class='mono'>5, 18</td><td>колишні серво рук</td></tr>
+<tr><td>— вільні</td><td></td><td class='mono'>6, 14, 16, 21, 39, 40, 47</td><td>на майбутнє</td></tr>
+<tr><td>— НЕ використовувати</td><td></td><td class='mono'>26–37, 19/20, 43/44, 3, 45, 46, 38, 48</td><td>пам'ять, USB, UART, старт, RGB‑LED</td></tr>
 </tbody></table></div>
 <footer>Схема згенерована з розводки в <code>src/config.py</code> і README. Ctrl+P — друк або PDF.</footer>
 </main></body></html>

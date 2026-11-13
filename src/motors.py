@@ -4,17 +4,25 @@ import _thread
 import config
 
 
+def _u16(duty):
+    # 0–1023 → 0–65535, so 1023 is a true 100 % (held HIGH, no pulses)
+    return duty * 65535 // 1023
+
+
 class Track:
-    """One side's motor: two direction pins and a PWM enable.
+    """One side's motor on two wires (the L298N's ENA/ENB jumper stays fitted).
+
+    The enable pin is tied HIGH on the module, so speed and direction both come
+    from the IN pins: PWM on one, the other held LOW. Forward pulses IN_A,
+    reverse pulses IN_B, both LOW = coast.
 
     Remembers its own duty and direction so a ramp can start from where the
     track actually is rather than assuming it was stopped.
     """
 
-    def __init__(self, in_a, in_b, en):
-        self._a  = Pin(in_a, Pin.OUT)
-        self._b  = Pin(in_b, Pin.OUT)
-        self._en = PWM(Pin(en), freq=config.MOTOR_PWM_FREQ)
+    def __init__(self, in_a, in_b):
+        self._a = PWM(Pin(in_a), freq=config.MOTOR_PWM_FREQ, duty_u16=0)
+        self._b = PWM(Pin(in_b), freq=config.MOTOR_PWM_FREQ, duty_u16=0)
         self.duty = 0
         self.fwd  = True
         self.stop()
@@ -22,23 +30,26 @@ class Track:
     def set(self, duty, fwd):
         """Step straight to a duty — no ramp. Use Motors.drive() normally."""
         duty = max(0, min(1023, int(duty)))
-        self._a.value(1 if fwd else 0)
-        self._b.value(0 if fwd else 1)
-        self._en.duty(duty)
+        # drop the idle pin first, so both are never driven at once
+        if fwd:
+            self._b.duty_u16(0)
+            self._a.duty_u16(_u16(duty))
+        else:
+            self._a.duty_u16(0)
+            self._b.duty_u16(_u16(duty))
         self.duty = duty
         self.fwd  = fwd
 
     def stop(self):
-        self._a.value(0)
-        self._b.value(0)
-        self._en.duty(0)
+        self._a.duty_u16(0)
+        self._b.duty_u16(0)
         self.duty = 0
 
 
 class Motors:
     def __init__(self):
-        self.right = Track(config.MOTOR_R_IN1, config.MOTOR_R_IN2, config.MOTOR_R_EN)
-        self.left  = Track(config.MOTOR_L_IN3, config.MOTOR_L_IN4, config.MOTOR_L_EN)
+        self.right = Track(config.MOTOR_R_IN1, config.MOTOR_R_IN2)
+        self.left  = Track(config.MOTOR_L_IN3, config.MOTOR_L_IN4)
         self._dancing = False
         self._stop_dance = [True]
 

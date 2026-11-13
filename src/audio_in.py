@@ -68,32 +68,47 @@ def flush(mic, ms=1500):
     print("[MIC] flushed", ms, "ms")
 
 
-def record_vad(mic):
+def record_vad(mic, silence_ms=None, should_stop=None):
     """Record until the user stops speaking. Returns WAV bytes or None if no speech detected."""
     chunk_samples  = config.MIC_SAMPLE_RATE * config.VAD_CHUNK_MS // 1000
     chunk_bytes    = chunk_samples * (config.MIC_BITS // 8)
     chunk_buf      = bytearray(chunk_bytes)
     max_samples    = config.MIC_SAMPLE_RATE * config.VAD_MAX_MS // 1000
-    silence_chunks = config.VAD_SILENCE_MS // config.VAD_CHUNK_MS
+    silence_chunks = (silence_ms or config.VAD_SILENCE_MS) // config.VAD_CHUNK_MS
 
     print("[VAD] listening...")
+    loud = 0                  # consecutive loud chunks before speech counts
+    pre  = bytearray()        # those chunks, kept so the first word isn't lost
     audio_data    = bytearray()
     speaking      = False
     silence_count = 0
     total_samples = 0
 
     while total_samples < max_samples:
+        # a web button pressed while listening: give up now, not after 8 s
+        if should_stop and should_stop():
+            print("[VAD] interrupted")
+            return None
         mic.readinto(chunk_buf)
         level = _rms(chunk_buf)
         total_samples += chunk_samples
 
         if not speaking:
-            print("[VAD] rms:", level)
+            # Speech must stay loud for VAD_START_CHUNKS in a row. One loud
+            # chunk — the mic's switch-on click, a knock, the tail of his own
+            # voice — used to count as speech; the recogniser then invented a
+            # phrase from that noise and GPT sometimes acted on it.
             if level >= config.VAD_SPEAK_THRESHOLD:
-                speaking = True
-                silence_count = 0
-                audio_data += chunk_buf
-                print("[VAD] speech detected")
+                pre += chunk_buf
+                loud += 1
+                if loud >= config.VAD_START_CHUNKS:
+                    speaking = True
+                    silence_count = 0
+                    audio_data += pre
+                    print("[VAD] speech detected, rms", level)
+            else:
+                loud = 0
+                pre = bytearray()
         else:
             audio_data += chunk_buf
             if level < config.VAD_SILENCE_THRESHOLD:

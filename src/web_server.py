@@ -11,22 +11,11 @@ _follow = False         # follow mode on/off — mirrored to the UI toggle
 _last_manual = [None]   # ticks_ms of the last manual drive command
 _driving = [None]       # direction the web UI is currently holding, or None
 _last_cm = [None]       # most recent distance reading, published to the UI
-_speed   = [None]       # UI speed override, duty 0–1023; None = config default
 
 
 def _speeds():
-    """(drive_duty, turn_duty) for manual driving.
-
-    The UI slider overrides the config default when set. Turn duty keeps the
-    config's turn/full ratio so pivots stay proportionate at any speed, and is
-    floored at MOTOR_MIN_DUTY so a low slider setting still turns rather than
-    just buzzing.
-    """
-    full = _speed[0]
-    if full is None:
-        return config.MOTOR_SPEED_FULL, config.MOTOR_SPEED_TURN
-    turn = full * config.MOTOR_SPEED_TURN // config.MOTOR_SPEED_FULL
-    return full, max(turn, config.MOTOR_MIN_DUTY)
+    """(drive_duty, turn_duty) — fixed in config; the UI slider was removed."""
+    return config.MOTOR_SPEED_FULL, config.MOTOR_SPEED_TURN
 
 # Status enum
 S_READY      = "READY"
@@ -38,6 +27,10 @@ S_SONG       = "SONG"
 S_DISCO      = "DISCO"
 S_ANNOUNCE   = "ANNOUNCE"
 S_BLOCKED    = "BLOCKED"
+S_DRIVING    = "DRIVING"   # moving on a voice command
+
+_dialog = [False]          # hands-free listening wanted — cleared by /stop
+_mode   = ["talk"]         # "talk" = free conversation, "cmd" = commands only
 
 
 _detail = None          # short ASCII note for the OLED, e.g. which tale
@@ -64,8 +57,50 @@ def driving():
     return _driving[0]
 
 
-def speed_pct():
-    return _speeds()[0] * 100 // 1023
+def speeds():
+    return _speeds()
+
+
+def set_dialog(on):
+    _dialog[0] = bool(on)
+
+
+def dialog_active():
+    return _dialog[0]
+
+
+def dialog_mode():
+    """'talk' / 'cmd' while hands-free listening is on, else None."""
+    return _mode[0] if _dialog[0] else None
+
+
+def _unquote(s):
+    """URL-decode (%XX and +) — SSIDs can have spaces and Cyrillic."""
+    s = s.replace("+", " ")
+    if "%" not in s:
+        return s
+    out = bytearray()
+    i = 0
+    while i < len(s):
+        if s[i] == "%" and i + 3 <= len(s):
+            try:
+                out.append(int(s[i + 1:i + 3], 16))
+                i += 3
+                continue
+            except ValueError:
+                pass
+        out.extend(s[i].encode())
+        i += 1
+    try:
+        return bytes(out).decode("utf-8")
+    except UnicodeError:
+        return s
+
+
+def _reboot_soon():
+    utime.sleep_ms(3000)          # let the reply reach the phone first
+    import machine
+    machine.reset()
 
 
 def set_follow(on):
@@ -120,6 +155,17 @@ class WebServer:
             self._pending = None
             return p
 
+    def peek_pending(self):
+        """Look at the pending action without taking it."""
+        return self._pending
+
+    def _interrupt(self, action):
+        """A button pressed while he talks: cut the speech now and queue the
+        action ahead of anything else, so it runs right after."""
+        import storyteller
+        storyteller.cancel()
+        self._set_pending(action, force=True)
+
     def _set_pending(self, action, force=False):
         with self._lock:
             if self._pending is None or force:
@@ -142,29 +188,38 @@ class WebServer:
         try:
             f = conn.makefile("rb")
             line = f.readline().decode().strip()
+            length = 0
             while True:
                 h = f.readline()
                 if not h or h == b"\r\n":
                     break
+                if h.lower().startswith(b"content-length:"):
+                    length = int(h.split(b":", 1)[1].strip() or 0)
+            # POST body (Wi-Fi password travels here, never in the URL)
+            body = f.read(min(length, 1024)) if length else b""
 
             parts = line.split()
             path = parts[1] if len(parts) > 1 else "/"
-            print("[WEB]", path)
+            print("[WEB]", path.split("?")[0] if path.startswith("/wifi") else path)
 
             if path == "/" or path == "/index.html":
                 self._serve_file(conn, _HTML_PATH, "text/html; charset=utf-8")
 
+            elif path.startswith("/wifi"):
+                self._wifi(conn, path, body)
+
             elif path == "/status":
                 self._json(conn, {"status": _status, "follow": _follow,
                                   "cm": -1 if _last_cm[0] is None else _last_cm[0],
-                                  "speed": _speeds()[0] * 100 // 1023,
-                                  "mic": config.ENABLE_MIC})
+                                  "mic": config.ENABLE_MIC,
+                                  "dialog": _dialog[0],
+                                  "mode": _mode[0] if _dialog[0] else None})
 
             elif path.startswith("/follow"):
                 on = self._param(path, "on") == "1"
                 self._json(conn, {"ok": True, "follow": on})
                 # main loop owns the follower — it speaks before switching on
-                self._set_pending(("follow", on), force=True)
+                self._interrupt(("follow", on))
 
             elif path == "/listen":
                 # Still answers 200 with the mic disabled — an older cached page
@@ -172,7 +227,16 @@ class WebServer:
                 # broken robot rather than a switched-off feature.
                 self._json(conn, {"ok": True, "mic": config.ENABLE_MIC})
                 if config.ENABLE_MIC:
-                    self._set_pending(("trigger",))
+                    self._interrupt(("trigger",))
+
+            elif path.startswith("/dialog"):
+                on = self._param(path, "on") == "1" and config.ENABLE_MIC
+                if on:
+                    _mode[0] = "cmd" if self._param(path, "mode") == "cmd" else "talk"
+                _dialog[0] = on            # main loop's dialog checks this flag
+                self._json(conn, {"ok": True, "dialog": on})
+                if on:
+                    self._interrupt(("dialog",))
 
             elif path.startswith("/tale"):
                 import storyteller
@@ -204,7 +268,7 @@ class WebServer:
 
             elif path == "/disco":
                 self._json(conn, {"ok": True})
-                self._set_pending(("disco",))
+                self._interrupt(("disco",))
 
             elif path == "/stopdance":
                 self._json(conn, {"ok": True})
@@ -212,24 +276,14 @@ class WebServer:
 
             elif path.startswith("/head"):
                 if self._servos:
-                    import config
+                    # no `import config` here — a local import makes `config`
+                    # local to all of _handle and broke /status and /listen
                     d = self._param(path, "dir")
                     c = config.SERVO_NECK_CENTER
                     if d == "left":     self._servos.neck.write(c + 40)
                     elif d == "right":  self._servos.neck.write(c - 40)
                     elif d == "center": self._servos.neck.write(c)
                 self._json(conn, {"ok": True})
-
-            elif path.startswith("/speed"):
-                # Slider sends a percentage; store it as duty. Clamped at the
-                # bottom to MOTOR_MIN_DUTY — below that the tracks buzz without
-                # moving, and a slider position that does nothing reads as a
-                # broken robot rather than a slow one.
-                pct = int(self._param(path, "value") or 0)
-                pct = max(0, min(100, pct))
-                duty = max(pct * 1023 // 100, config.MOTOR_MIN_DUTY)
-                _speed[0] = duty
-                self._json(conn, {"ok": True, "speed": duty * 100 // 1023})
 
             elif path.startswith("/motor"):
                 action = self._param(path, "action")
@@ -256,7 +310,15 @@ class WebServer:
                 conn.write(b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n\r\n")
 
             else:
-                conn.write(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n")
+                import wifi_manager
+                if wifi_manager.in_setup():
+                    # captive portal: phones probe URLs like /generate_204 after
+                    # joining; sending them to the page makes it pop up by itself
+                    conn.write(b"HTTP/1.1 302 Found\r\nLocation: http://" +
+                               wifi_manager.ip().encode() +
+                               b"/\r\nContent-Length: 0\r\n\r\n")
+                else:
+                    conn.write(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n")
 
         except OSError as e:
             if e.args[0] not in (104, 32):
@@ -300,5 +362,37 @@ class WebServer:
             if "=" in part:
                 k, v = part.split("=", 1)
                 if k == key:
-                    return v
+                    return _unquote(v)
         return ""
+
+    def _wifi(self, conn, path, body):
+        """Wi-Fi setup API — used by the Wi-Fi section of the page."""
+        import wifi_manager as wm
+        route = path.split("?")[0]
+        if route == "/wifi":
+            self._json(conn, {"connected": wm.connected(), "ssid": wm.ssid(),
+                              "ip": wm.ip(), "setup": wm.in_setup(),
+                              "saved": [n["ssid"] for n in wm.saved()],
+                              "error": wm.last_error()})
+        elif route == "/wifi/scan":
+            self._json(conn, {"networks": wm.scan()})
+        elif route == "/wifi/forget":
+            wm.forget(self._param(path, "ssid"))
+            self._json(conn, {"ok": True})
+        elif route == "/wifi/join":
+            try:
+                req = ujson.loads(body or b"{}")
+            except ValueError:
+                req = {}
+            ssid = (req.get("ssid") or "").strip()
+            if not ssid:
+                self._json(conn, {"ok": False, "error": "no network name"})
+                return
+            ok = wm.join(ssid, req.get("password") or "")
+            self._json(conn, {"ok": ok, "ip": wm.ip() if ok else "",
+                              "error": "" if ok else wm.last_error()})
+            if ok and wm.in_setup():
+                # joined from the setup network: restart into normal mode
+                _thread.start_new_thread(_reboot_soon, ())
+        else:
+            conn.write(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n")

@@ -6,7 +6,7 @@ A MicroPython-powered Wall-E robot that listens, thinks, and talks using cloud A
 
 | Part | Role |
 |------|------|
-| LILYGO TTGO T8 V1.7 (ESP32-WROVER) | Brain — MicroPython, WiFi, 4 MB PSRAM |
+| ESP32-S3-DevKitC-1 **N16R8** | Brain — MicroPython, Wi-Fi, 16 MB flash, 8 MB PSRAM |
 | MAX98357 I2S mono amplifier (3 W) | Audio output → speaker |
 | INMP441 MEMS microphone (I2S) | Audio input ← microphone |
 | L298N dual motor driver | Track motors (left + right) |
@@ -61,11 +61,20 @@ wall-e/
 
 ## Wiring
 
+> **Board: ESP32-S3-DevKitC-1 N16R8.** It replaced a LILYGO TTGO T8 V1.7 whose flash chip
+> stopped responding (2026-11) — most likely after supply spikes from the motors, so take
+> the power advice below seriously. Header names: **J1** = left row (3V3 at the top),
+> **J3** = right row (GND at the top), viewed with the USB ports pointing down.
+>
+> **Pins never to use on this board:** 26–37 (flash + octal PSRAM), 19/20 (USB), 43/44
+> (UART0), 0/3/45/46 (boot strapping), 38/48 (on-board RGB LED). **No pin is 5 V
+> tolerant.**
+
 ### Power rails
 
-| TTGO T8 Pin | Voltage | Connect to |
+| S3 Pin | Voltage | Connect to |
 |-------------|---------|------------|
-| 3V3 | 3.3 V | MEMS mic VDD only |
+| 3V3 | 3.3 V | INMP441 VDD, OLED VCC |
 | 5V | 5 V | MAX98357 VIN, HC-SR04 VCC, L298N logic |
 | GND | 0 V | all modules — any GND pin, they are all shared |
 
@@ -111,102 +120,121 @@ the problem.
 
 ---
 
-### MEMS Microphone (INMP441) → TTGO T8
+### MEMS Microphone (INMP441) → ESP32-S3
 
-| Mic Pin | TTGO T8 | Notes |
+| Mic Pin | S3 GPIO | Notes |
 |---------|---------|-------|
 | VDD | 3V3 | 3.3 V only — 5 V will damage it |
 | GND | GND | |
-| SCK (BCLK) | GPIO 26 | bit clock — **shared** with the amp's BCLK |
-| WS (LRC) | GPIO 22 | word select — **shared** with the amp's LRC |
-| SD (DOUT) | GPIO 33 | data out |
+| SCK (BCLK) | GPIO 10 | bit clock |
+| WS (LRC) | GPIO 11 | word select |
+| SD (DOUT) | GPIO 12 | data out |
 | L/R | GND | **must be connected** — selects left channel |
 
-> **Why the mic shares the amp's clocks:** the board has no free output pins left, so the
-> mic's SCK/WS sit in parallel with the amp's BCLK/LRC, freeing GPIO 32/25 for the OLED.
-> This works only because mic and speaker never run at the same time — `main.py` turns the
-> mic off before every playback. Any new code that plays audio must keep doing that.
+> The mic now has its own I2S pins (on the TTGO it had to share the amp's clocks).
 
 ---
 
-### MAX98357 Amplifier → TTGO T8
+### MAX98357 Amplifier → ESP32-S3
 
-| Amp Pin | TTGO T8 | Notes |
+| Amp Pin | S3 GPIO | Notes |
 |---------|---------|-------|
 | VIN | 5V | |
 | GND | GND | |
-| BCLK | GPIO 26 | bit clock |
-| LRC | GPIO 22 | word select |
-| DIN | GPIO 21 | data in |
-| SD | GPIO 19 | shutdown — HIGH = on, LOW = mute |
+| BCLK | GPIO 17 | bit clock |
+| LRC | GPIO 18 | word select |
+| DIN | GPIO 8 | data in |
+| SD | GPIO 9 | shutdown — HIGH = on, LOW = mute |
 | GAIN | — | see volume note below |
 
 Connect your speaker (4 Ω or 8 Ω) to the amp's **+** and **−** output terminals.
 
 **Volume / GAIN pin:**
 
-| GAIN wiring | Volume |
-|-------------|--------|
+| GAIN wiring | Gain |
+|-------------|------|
+| **100 kΩ resistor from GAIN to GND** | 15 dB — **maximum** |
+| GAIN → GND directly | 12 dB |
 | Unconnected (floating) | 9 dB — default |
-| GAIN → GND | 6 dB — quieter |
-| GAIN → SD pin (GPIO 19) | 15 dB — **maximum, recommended** |
+| GAIN → VDD (or the SD pin, which is HIGH while playing) | 6 dB — quieter |
+| 100 kΩ from GAIN to VDD | 3 dB — quietest |
 
-> To get maximum volume with zero CPU cost: bridge the **GAIN** pin directly to the **SD** pin on the MAX98357 board with a short wire or solder bridge.
+> Values from the MAX98357A datasheet. Tying GAIN to the SD pin is a common tip, but SD is
+> HIGH during playback, so that gives 6 dB, which is *quieter* than leaving GAIN floating.
+> Worse, `main.py` toggles SD for every phrase, so GAIN is not at a fixed level. On this
+> robot that jumper made the speaker distort from about −12 dBFS up. **Do not tie GAIN to SD.**
+
 
 ---
 
-### L298N Motor Driver → TTGO T8
+### L298N Motor Driver → ESP32-S3
 
-| L298N Pin | TTGO T8 | Notes |
+| L298N Pin | S3 GPIO | Notes |
 |-----------|---------|-------|
-| IN1 | GPIO 27 | right motor direction |
-| IN2 | GPIO 4 | right motor direction |
-| ENA | GPIO 14 | right motor PWM speed — add 10kΩ pull-down to GND |
-| IN3 | GPIO 13 | left motor direction |
-| IN4 | GPIO 12 | left motor direction |
-| ENB | GPIO 15 | left motor PWM speed — add 10kΩ pull-down to GND |
+| IN1 | GPIO 4 | right motor — PWM forward |
+| IN2 | GPIO 5 | right motor — PWM reverse |
+| IN3 | GPIO 7 | left motor — PWM forward |
+| IN4 | GPIO 15 | left motor — PWM reverse |
+| ENA / ENB | — | **keep the jumpers on** (enable tied to 5 V on the module) |
 | 5V | 5V | logic power |
 | GND | GND | |
 
+> **4-wire hookup.** With the ENA/ENB jumpers fitted the bridge is always enabled, so
+> `motors.py` sets both direction and speed on the IN pins: PWM on IN1 and IN2 held LOW
+> drives forward, the reverse pair drives backward, both LOW coasts. GPIO 6 and 16
+> (the old ENA/ENB wires) are free.
+
 ---
 
-### Servos → TTGO T8
+### Servos → ESP32-S3
 
-| Servo | TTGO T8 | Notes |
+| Servo | S3 GPIO | Notes |
 |-------|---------|-------|
-| Neck signal | GPIO 23 | PWM 50 Hz |
+| Neck signal | GPIO 13 | PWM 50 Hz |
 | VCC (all) | 5V | |
 | GND (all) | GND | |
 
 ---
 
-### HC-SR04 Distance Sensor → TTGO T8
+### HC-SR04 Distance Sensor → ESP32-S3
 
-| HC-SR04 Pin | TTGO T8 | Notes |
+| HC-SR04 Pin | S3 GPIO | Notes |
 |-------------|---------|-------|
 | VCC | 5V | |
 | GND | GND | |
 | TRIG | GPIO 2 | |
-| ECHO | GPIO 36 (silkscreened **`VP`** or **`SVP`**) | input-only pin — **not 5 V tolerant**, see divider below |
-
-> **Note on labelling:** the T8 does not print `36` on the board. GPIO 36 is marked `VP` or
-> `SVP` depending on board revision — both mean SENSOR_VP. The adjacent `VN` / `SVN` is GPIO 39.
+| ECHO | GPIO 1 | **not 5 V tolerant** — through the divider below |
 
 > **ECHO level shifting:** with the HC-SR04 powered from 5V its ECHO output swings to 5 V,
-> which exceeds the ESP32's 3.3 V input rating. Drop it with a divider:
-> `ECHO ──[1 kΩ]──┬── SVP (GPIO 36)`
+> which exceeds the S3's 3.3 V input rating. Drop it with a divider:
+> `ECHO ──[1 kΩ]──┬── GPIO 1`
 > `               └──[2 kΩ]── GND`
 
 ---
 
-### OLED Status Display (0.91" SSD1306, 128×32) → TTGO T8
+### Wi-Fi setup
 
-| OLED Pin | TTGO T8 | Notes |
+At boot Wall-E tries every saved network that is in range (strongest first), then
+`WIFI_SSID` from `config.py` as a fallback. Networks are added from the **WI-FI**
+section of the web page and stored on the board in `/wifi.json` — no re-upload needed.
+
+If none connects, he opens his own network **`WALL-E-setup`** (password `change-me-123`,
+`SETUP_AP_*` in `config.py`) and the OLED shows its name and address. Join it from a
+phone: the setup page pops up by itself (captive portal; otherwise open
+`http://192.168.4.1`). Pick your network, type the password, press **Підключити** —
+the robot saves it and restarts into normal mode. Driving from the page still works
+while in setup mode; voice and tales need the internet and wait until he is online.
+
+---
+
+### OLED Status Display (0.91" SSD1306, 128×32) → ESP32-S3
+
+| OLED Pin | S3 GPIO | Notes |
 |----------|---------|-------|
 | VCC | 3V3 | 3.3 V keeps the I2C lines at 3.3 V |
 | GND | GND | |
-| SCL | GPIO 32 | freed by moving the mic onto the amp clocks |
-| SDA | GPIO 25 | |
+| SCL | GPIO 42 | |
+| SDA | GPIO 41 | |
 
 The module has its own pull-up resistors, so nothing else is needed.
 
@@ -308,18 +336,23 @@ pip install mpremote esptool
 
 ### 3. Flash MicroPython firmware
 
-Download **Firmware (Support for SPIRAM / WROVER)** from:
-`https://micropython.org/download/ESP32_GENERIC/`
+Download the **ESP32_GENERIC_S3 — variant SPIRAM_OCT** firmware (octal PSRAM, which is
+what the "R8" in N16R8 means) from:
+`https://micropython.org/download/ESP32_GENERIC_S3/`
 
-Place the `.bin` file in the `firmware/` folder, then:
+The DevKitC-1 has two USB ports. Flash through the one marked **UART** (or **COM**). If
+it will not connect, hold **BOOT**, tap **RST**, release BOOT, and try again.
 
 ```powershell
 # Erase chip
-esptool --chip esp32 --port COM7 erase_flash
+esptool --chip esp32s3 --port COM7 erase-flash
 
-# Flash (replace filename with your download)
-esptool --chip esp32 --port COM7 --baud 460800 write_flash -z 0x1000 firmware\ESP32_GENERIC-SPIRAM-20260406-v1.28.0.bin
+# Flash — on the S3 the image goes to address 0 (the old ESP32 used 0x1000)
+esptool --chip esp32s3 --port COM7 --baud 460800 write-flash -z 0 firmware\ESP32_GENERIC_S3-SPIRAM_OCT-<date>-v1.28.0.bin
 ```
+
+Check that the PSRAM was found: `mpremote connect COM7 exec "import gc; print(gc.mem_free())"`
+should print several million bytes, not ~300 000.
 
 ### 4. Configure the project
 

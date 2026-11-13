@@ -71,6 +71,23 @@ body {
 .micwrap { display: flex; justify-content: center; padding: 8px 0 4px; }
 /* !important so it also beats the landscape rules below */
 .hidden { display: none !important; }
+.voicehelp summary { cursor: pointer; list-style: none; }
+.voicehelp summary::-webkit-details-marker { display: none; }
+.voicehelp ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px;
+  font-size: 13px; line-height: 1.4; color: var(--dim); }
+.voicehelp b { color: inherit; filter: brightness(1.35); font-weight: 650; }
+.vh-note { font-size: 11.5px; color: var(--dim); opacity: .85; }
+.wifibox summary { cursor: pointer; list-style: none; }
+.wifibox summary::-webkit-details-marker { display: none; }
+.wf-list { display: flex; flex-direction: column; gap: 4px; }
+.wf-item { display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px;
+  background: transparent; color: inherit; text-align: left; cursor: pointer; width: 100%; }
+.wf-item small { color: var(--dim); }
+.wf-in { width: 100%; box-sizing: border-box; padding: 9px 10px; font-size: 14px;
+  border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; }
+.wf-banner { font-size: 13px; padding: 8px 10px; border-radius: 8px;
+  border: 1px solid var(--accent); }
 .mic {
   width: clamp(130px,38vw,180px); height: clamp(130px,38vw,180px);
   border-radius: 50%; background: var(--bg); border: 2px solid var(--accent);
@@ -290,13 +307,15 @@ body {
     <div id="log" class="log"></div>
   </section>
 
-  <!-- hidden until /status confirms the board can listen (config.ENABLE_MIC) —
-       defaulting to hidden avoids flashing a talk button that then vanishes -->
-  <div class="micwrap hidden">
-    <button id="mic" class="mic" aria-pressed="false" aria-label="Говорити з роботом" onclick="doTalk()">
-      <span class="icon"  id="mic-icon">🎙️</span>
-      <span class="label" id="mic-label">ГОВОРИ</span>
-    </button>
+
+  <!-- shown together with the mic button, only when the board can listen -->
+  <div class="section talkwrap hidden">
+    <div class="label">РОЗМОВА</div>
+    <div class="row">
+      <button class="btn" id="dialog-btn" onclick="toggleDialog('talk')"><span class="icon">💬</span><span id="dialog-label">Діалог</span></button>
+      <button class="btn" id="cmd-btn" onclick="toggleDialog('cmd')"><span class="icon">🕹️</span><span id="cmd-label">Команди</span></button>
+      <button class="btn stop" onclick="stopDialog()"><span class="icon">■</span><span>Стоп</span></button>
+    </div>
   </div>
 
   <div class="section">
@@ -336,16 +355,46 @@ body {
     </div>
   </div>
 
+  <!-- Wi-Fi setup — opens by itself when the robot is in setup mode -->
+  <details class="section wifibox" id="wifibox">
+    <summary class="label">WI-FI ▾</summary>
+    <div id="wifi-banner" class="wf-banner hidden">Робот не знайшов знайомої мережі. Обери Wi-Fi нижче — після підключення він перезапуститься.</div>
+    <div id="wifi-state" class="vh-note">…</div>
+    <button class="btn" onclick="scanWifi()"><span class="icon">📡</span><span id="scan-label">Знайти мережі</span></button>
+    <div id="wifi-list" class="wf-list"></div>
+    <input id="wf-ssid" class="wf-in" placeholder="Назва мережі" autocomplete="off">
+    <input id="wf-pass" class="wf-in" type="password" placeholder="Пароль" autocomplete="off">
+    <button class="btn" onclick="joinWifi()"><span class="icon">🔗</span><span id="join-label">Підключити</span></button>
+    <div class="vh-note">Збережені мережі:</div>
+    <div id="wifi-saved" class="wf-list"></div>
+  </details>
+
+  <!-- voice command cheat-sheet — shown with the mic controls -->
+  <details class="section voicehelp talkwrap hidden">
+    <summary class="label">ГОЛОСОВІ КОМАНДИ ▾</summary>
+    <div class="vh-note">⚡ миттєво — розпізнаються на самому роботі, без ШІ</div>
+    <ul>
+      <li><b>«Вперед»</b>, <b>«Назад»</b> ⚡ — «трохи» коротше, «далі» довше</li>
+      <li><b>«Ліворуч»</b>, <b>«Праворуч»</b> ⚡ — поворот на 90°</li>
+      <li><b>«Розвернись»</b> ⚡ — поворот на 180°</li>
+      <li><b>«Стоп»</b>, <b>«Зупинись»</b> ⚡</li>
+      <li><b>«Подивись ліворуч / праворуч»</b> ⚡ — повертає голову</li>
+      <li><b>«Потанцюй»</b> ⚡ — танець 20 с</li>
+      <li><b>«Слідкуй за мною»</b> ⚡ — їде за тобою</li>
+      <li>Комбінації ⚡: «вперед і ліворуч», «назад, потім стоп»</li>
+      <li><b>«Розкажи казку про Колобка / Сірка / Івасика-Телесика»</b></li>
+      <li><b>«Заспівай пісню»</b> — «Смарагдове небо»</li>
+      <li>Вільні прохання: «під'їдь до мене», «покрутись», «покажи, що вмієш»</li>
+      <li><b>«Бувай»</b> — завершує діалог</li>
+      <li>Будь-яке питання чи тема — просто розмова</li>
+    </ul>
+    <div class="vh-note">💬 Діалог — розмова без кнопки · 🕹️ Команди — лише виконує</div>
+  </details>
+
   </div><!-- /col-side -->
 
   <div class="section drive">
     <div class="label">РУХ</div>
-    <div class="speedrow">
-      <span class="speedcap">ШВИДКІСТЬ</span>
-      <input id="speed" type="range" min="30" max="100" step="5" value="78"
-             aria-label="Швидкість руху">
-      <span id="speed-val" class="speedval">78%</span>
-    </div>
     <div id="dpad">
       <div></div>
       <button class="mv hold" data-dir="forward"  aria-label="Вперед">↑</button>
@@ -406,20 +455,6 @@ function pick(btn, url, label) {
 // Tap to start listening; tap again while he is busy to interrupt him.
 var _busy = false;
 
-function doTalk() {
-  if (_busy) { req('/stop', 'Стоп'); return; }
-  req('/listen', 'Слухаю');
-  setMic(true);
-}
-
-function setMic(on) {
-  var m = document.getElementById('mic');
-  if (on) m.classList.add('listening'); else m.classList.remove('listening');
-  m.setAttribute('aria-pressed', on ? 'true' : 'false');
-  document.getElementById('mic-icon').textContent  = on ? '🔴' : '🎙️';
-  document.getElementById('mic-label').textContent = on ? 'СЛУХАЮ' : 'ГОВОРИ';
-}
-
 // ── hold-to-act ──────────────────────────────────────────────────────────────
 // setPointerCapture binds the whole gesture to the button that was pressed, so
 // the release always lands on it even if the finger drifts off. Without it a
@@ -459,6 +494,97 @@ function setFollowBtn(on) {
   document.getElementById('follow-label').textContent = on ? 'Слідкую — стоп' : 'Слідкуй за мною';
 }
 
+// hands-free listening: null = off, 'talk' = conversation, 'cmd' = commands
+var _dialog = null;
+function setDialogBtn(mode) {
+  _dialog = mode;
+  var t = document.getElementById('dialog-btn'), c = document.getElementById('cmd-btn');
+  t.classList.toggle('active', mode === 'talk');
+  c.classList.toggle('active', mode === 'cmd');
+  document.getElementById('dialog-label').textContent = mode === 'talk' ? 'Розмовляємо…' : 'Діалог';
+  document.getElementById('cmd-label').textContent = mode === 'cmd' ? 'Виконую…' : 'Команди';
+}
+function toggleDialog(mode) {
+  if (_dialog === mode) { stopDialog(); return; }
+  setDialogBtn(mode);
+  req('/dialog?on=1&mode=' + mode,
+      mode === 'cmd' ? 'Команди: кажи, що зробити' : 'Діалог: говори, я слухаю');
+}
+// ── wi-fi ────────────────────────────────────────────────────────────────────
+function _wget(url, cb) {
+  var x = new XMLHttpRequest();
+  x.open('GET', BASE + url, true);
+  x.onload = function() { try { cb(JSON.parse(x.responseText)); } catch (e) {} };
+  x.send();
+}
+function _esc(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+function loadWifi() {
+  _wget('/wifi', function(d) {
+    document.getElementById('wifi-state').textContent = d.connected
+      ? 'Підключено: ' + d.ssid + ' · ' + d.ip
+      : (d.setup ? 'Режим налаштування — ' + d.ip : 'Не підключено') +
+        (d.error ? ' (' + d.error + ')' : '');
+    document.getElementById('wifi-banner').classList.toggle('hidden', !d.setup);
+    if (d.setup) document.getElementById('wifibox').open = true;
+    var box = document.getElementById('wifi-saved'); box.innerHTML = '';
+    (d.saved || []).forEach(function(s) {
+      var b = document.createElement('div'); b.className = 'wf-item';
+      b.innerHTML = '<span>' + _esc(s) + '</span>';
+      var x = document.createElement('button'); x.className = 'btn stop'; x.textContent = '✕';
+      x.onclick = function() { _wget('/wifi/forget?ssid=' + encodeURIComponent(s), loadWifi); };
+      b.appendChild(x); box.appendChild(b);
+    });
+    if (!(d.saved || []).length) box.innerHTML = '<div class="vh-note">немає</div>';
+  });
+}
+function scanWifi() {
+  var l = document.getElementById('scan-label'); l.textContent = 'Шукаю…';
+  _wget('/wifi/scan', function(d) {
+    l.textContent = 'Знайти мережі';
+    var box = document.getElementById('wifi-list'); box.innerHTML = '';
+    (d.networks || []).forEach(function(n) {
+      var b = document.createElement('button'); b.className = 'wf-item';
+      var bars = n.rssi > -60 ? '▂▄▆' : n.rssi > -75 ? '▂▄' : '▂';
+      b.innerHTML = '<span>' + _esc(n.ssid) + (n.secure ? ' 🔒' : '') + '</span><small>' + bars + '</small>';
+      b.onclick = function() {
+        document.getElementById('wf-ssid').value = n.ssid;
+        document.getElementById('wf-pass').focus();
+      };
+      box.appendChild(b);
+    });
+  });
+}
+function joinWifi() {
+  var ssid = document.getElementById('wf-ssid').value.trim();
+  if (!ssid) return;
+  var l = document.getElementById('join-label'); l.textContent = 'Підключаю…';
+  var x = new XMLHttpRequest();
+  x.open('POST', BASE + '/wifi/join', true);
+  x.setRequestHeader('Content-Type', 'application/json');
+  x.onload = function() {
+    l.textContent = 'Підключити';
+    try {
+      var d = JSON.parse(x.responseText);
+      log(d.ok ? '✓ Wi-Fi: ' + ssid + ' · ' + d.ip : '✗ Wi-Fi: ' + (d.error || 'помилка'), d.ok);
+      if (d.ok) document.getElementById('wf-pass').value = '';
+    } catch (e) {}
+    loadWifi();
+  };
+  // in setup mode the robot switches network and restarts — the reply may
+  // never arrive; tell the user where to find it instead of showing an error
+  x.onerror = function() {
+    l.textContent = 'Підключити';
+    log('Робот перемикає мережу. Повернись у свій Wi-Fi і відкрий сторінку робота знову (IP видно на екрані).');
+  };
+  x.send(JSON.stringify({ ssid: ssid, password: document.getElementById('wf-pass').value }));
+}
+loadWifi();
+
+function stopDialog() {
+  setDialogBtn(null);
+  req('/dialog?on=0', 'Слухання вимкнено');
+}
+
 function toggleFollow() {
   var on = !_follow;
   setFollowBtn(on);
@@ -473,25 +599,6 @@ var LABELS = { forward:'Вперед', backward:'Назад', left:'Ліво', r
 function drive(btn, action) {
   req('/motor?action=' + action, LABELS[action] || action);
 }
-
-// ── speed ────────────────────────────────────────────────────────────────────
-// The readout follows the drag, but the board is only told on release —
-// 'input' fires per pixel, and that many requests stalls the ESP32's socket
-// loop while the tracks are running.
-var _speedEl = document.getElementById('speed');
-var _speedDragging = false;
-
-function _showSpeed(v) { document.getElementById('speed-val').textContent = v + '%'; }
-
-_speedEl.addEventListener('input', function() {
-  _speedDragging = true;
-  _showSpeed(_speedEl.value);
-});
-_speedEl.addEventListener('change', function() {
-  _speedDragging = false;
-  _showSpeed(_speedEl.value);
-  req('/speed?value=' + _speedEl.value, 'Швидкість ' + _speedEl.value + '%');
-});
 
 // wire up every hold control once the DOM exists
 (function() {
@@ -547,13 +654,13 @@ function endDance(btn) {
 var STATUS = {
   READY:'Готово', LISTENING:'Слухаю…', THINKING:'Думаю…', SPEAKING:'Говорю…',
   TALE:'Розповідаю…', SONG:'Співаю…', DISCO:'Диско!', ANNOUNCE:'Оголошую…',
-  BLOCKED:'Перешкода попереду!'
+  BLOCKED:'Перешкода попереду!', DRIVING:'Їду…'
 };
 
 function clearActive() {
   var all = document.querySelectorAll('.row .btn.active');
   for (var i = 0; i < all.length; i++) {
-    if (all[i].id !== 'follow-btn') all[i].classList.remove('active');
+    if (all[i].id !== 'follow-btn' && all[i].id !== 'dialog-btn' && all[i].id !== 'cmd-btn') all[i].classList.remove('active');
   }
 }
 
@@ -565,19 +672,18 @@ function _poll() {
       var d = JSON.parse(xhr.responseText);
       _busy = d.status !== 'READY';
       setStatus(STATUS[d.status] || d.status, _busy ? 'busy' : '');
-      setMic(d.status === 'LISTENING');
       // the board is the source of truth — resyncs the toggle after a reload
       if (typeof d.follow === 'boolean' && d.follow !== _follow) setFollowBtn(d.follow);
-      // likewise the speed, but never yank the slider out from under a drag
-      if (typeof d.speed === 'number' && !_speedDragging) {
-        _speedEl.value = d.speed;
-        _showSpeed(d.speed);
-      }
-      // the board decides whether it can listen (config.ENABLE_MIC). Starts
-      // hidden in the markup, so an older board that sends no `mic` field
-      // simply leaves the talk button off rather than showing a dead one.
+      // the board decides whether it can listen (config.ENABLE_MIC). The
+      // РОЗМОВА buttons and the command cheat-sheet start hidden, so an older
+      // board that sends no `mic` field simply leaves them off.
       if (d.mic === true) {
-        document.querySelector('.micwrap').classList.remove('hidden');
+        var tw = document.querySelectorAll('.talkwrap');
+        for (var k = 0; k < tw.length; k++) tw[k].classList.remove('hidden');
+      }
+      if (typeof d.dialog === 'boolean') {
+        var m = d.dialog ? (d.mode || 'talk') : null;
+        if (m !== _dialog) setDialogBtn(m);
       }
       // live sensor readout — makes it obvious when the HC-SR04 is lying
       var dist = document.getElementById('dist');
