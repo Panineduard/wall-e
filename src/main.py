@@ -8,6 +8,7 @@ import storyteller
 import tts_stream
 import web_server
 import display
+import lang
 import commands
 import config
 
@@ -91,7 +92,7 @@ def _say_blocked(cm):
         return                      # already said it — the guard fires every tick
     _last_blocked[0] = now
     print("Blocked at", cm, "cm")
-    _speak(config.BLOCKED_PHRASE)
+    _speak(lang.phrase("BLOCKED_PHRASE"))
 
 
 def _guard_forward():
@@ -125,10 +126,11 @@ def _guard_forward():
 
 
 def _full_stop():
-    """Stop button — halt motion, dance and speech (the web thread already cut
-    the audio). Dialog/command mode stays on: he goes straight back to
-    listening. The РОЗМОВА section's own Стоп is what ends listening."""
+    """Any Stop button — halt motion, dance, speech, follow, and dialog or
+    command listening. The web thread has already cut the audio and motors;
+    this finishes the job on the main thread. He then waits for a button."""
     web_server.clear_driving()
+    web_server.set_dialog(False)
     if _motors:
         _motors.cancel_dance()
         _motors.stop()
@@ -148,7 +150,7 @@ def _set_follow(on):
     web_server.set_follow(on)
     if on:
         web_server.set_status(web_server.S_SPEAKING, "follow mode on")
-        _speak(config.FOLLOW_GREETING)
+        _speak(lang.phrase("FOLLOW_GREETING"))
         _follower.start()
         print("Follow: on")
     else:
@@ -231,11 +233,12 @@ def _talk(ws=None, in_dialog=False, cmd_mode=False):
     except Exception as e:
         print("STT error:", e)
         return False
-    print("You said: [" + str(len(text)) + " chars]  [T] stt",
+    print("You said:", repr(text), " [T] stt",
           utime.ticks_diff(utime.ticks_ms(), t0), "ms")
     if commands.is_noise(text):
         print("Ignored: looks like noise, not speech")
         return False
+    lang.note(text)                     # fixed lines follow the language spoken
 
     if _stop_requested(ws):
         return True                     # Stop pressed while he was listening
@@ -244,7 +247,7 @@ def _talk(ws=None, in_dialog=False, cmd_mode=False):
     if steps:
         print("Quick command:", [st["action"] for st in steps],
               " [T] speech end -> motion", utime.ticks_diff(utime.ticks_ms(), t0), "ms")
-        _remember(text, "(виконую: " + ", ".join(st["action"] for st in steps) + ")")
+        _remember(text, "(doing: " + ", ".join(st["action"] for st in steps) + ")")
         _run_steps(ws, steps)
         return True
 
@@ -269,14 +272,15 @@ def _talk(ws=None, in_dialog=False, cmd_mode=False):
         return True                     # Stop pressed while he was thinking
     steps = commands.clean(steps)
     physical = [st for st in steps if st["action"] != "end_dialog"]
-    print("Wall-E reply: [" + str(len(reply)) + " chars], steps:",
-          [st["action"] for st in steps],
+    print("Wall-E reply:", repr(reply[:80]), "steps:", steps,
           " [T] speech end -> answer", utime.ticks_diff(utime.ticks_ms(), t0), "ms")
 
     # act first — the motion is the acknowledgement; the "Їду!" line would
     # cost a whole TTS round trip before the tracks even start
     if physical:
         _run_steps(ws, physical)
+        if _stop_requested(ws):
+            return True                 # Stop during the moves — say nothing after
     else:
         reply = reply or say
     if cmd_mode and physical:
@@ -386,7 +390,7 @@ def _dialog(ws):
     tag = "commands" if cmd else "dialog"
     print("Dialog: on, mode", "cmd" if cmd else "talk")
     web_server.set_status(web_server.S_SPEAKING, tag)
-    _speak(config.CMD_GREETING if cmd else config.DIALOG_GREETING)
+    _speak(lang.phrase("CMD_GREETING" if cmd else "DIALOG_GREETING"))
     silent = 0
     while web_server.dialog_active():
         p = ws.pop_pending()
@@ -396,7 +400,7 @@ def _dialog(ws):
                 if now_cmd != cmd:
                     cmd = now_cmd
                     tag = "commands" if cmd else "dialog"
-                    _speak(config.CMD_GREETING if cmd else config.DIALOG_GREETING)
+                    _speak(lang.phrase("CMD_GREETING" if cmd else "DIALOG_GREETING"))
             else:
                 _dispatch(ws, p)                  # Stop or another button: do it,
             silent = 0                            # then go back to listening
@@ -410,7 +414,7 @@ def _dialog(ws):
             silent += 1
             if silent >= limit:
                 web_server.set_status(web_server.S_SPEAKING, tag)
-                _speak(config.DIALOG_BYE)
+                _speak(lang.phrase("DIALOG_BYE"))
                 break
     web_server.set_dialog(False)
     if _follower:
@@ -470,7 +474,10 @@ def _converse(ws, duration_ms=86400000):
                 if _follower.take_found():
                     _motors.stop()          # don't roll on while he talks
                     web_server.set_status(web_server.S_SPEAKING, "found you!")
-                    _speak(config.FOLLOW_FOUND_PHRASE)
+                    _speak(lang.phrase("FOLLOW_FOUND_PHRASE"))
+                    # the hunt is over — stop, centre the head, untoggle the UI
+                    if getattr(config, "FOLLOW_STOP_ON_FOUND", True):
+                        _set_follow(False)
                     ws.ready()
         elif not _follower and config.ENABLE_DISTANCE and distance.is_obstacle():
             _avoid()
@@ -533,11 +540,13 @@ def _disco(ws):
     web_server.set_status(web_server.S_THINKING, "how did I do?")
     try:
         outro, _ = ai_client.chat(
-            "Ти Валлі — щойно станцював. Запитай як тобі вдалися танцювальні рухи. Одне коротке речення, без тегів.",
+            "You are Wall-E and you just finished dancing. Ask the person how they "
+            "liked your dance moves. One short sentence, plain text, in "
+            + ("English." if lang.current() == "en" else "Ukrainian."),
             []
         )
     except Exception:
-        outro = "Ну як тобі мої танцювальні рухи?"
+        outro = lang.phrase("DANCE_OUTRO")
     web_server.set_status(web_server.S_SPEAKING, "how did I do?")
     _speak(outro)
 

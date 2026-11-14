@@ -166,6 +166,21 @@ class WebServer:
         storyteller.cancel()
         self._set_pending(action, force=True)
 
+    def _panic(self):
+        """Every Stop button: halt everything now, from the web thread — speech,
+        motors, dance, and dialog/command listening. The main loop may be
+        blocked in TTS or an HTTP call for seconds, so nothing here waits for it.
+        The queued ("stop",) then tidies up there (follow off, servos home)."""
+        import storyteller
+        storyteller.cancel()
+        _dialog[0] = False             # no going back to listening afterwards
+        if self._motors:
+            self._motors.cancel_dance()
+            self._motors.stop()
+        if self._servos:
+            self._servos.cancel_dance()
+        self._set_pending(("stop",), force=True)
+
     def _set_pending(self, action, force=False):
         with self._lock:
             if self._pending is None or force:
@@ -233,10 +248,12 @@ class WebServer:
                 on = self._param(path, "on") == "1" and config.ENABLE_MIC
                 if on:
                     _mode[0] = "cmd" if self._param(path, "mode") == "cmd" else "talk"
-                _dialog[0] = on            # main loop's dialog checks this flag
                 self._json(conn, {"ok": True, "dialog": on})
                 if on:
+                    _dialog[0] = True      # main loop's dialog checks this flag
                     self._interrupt(("dialog",))
+                else:
+                    self._panic()          # РОЗМОВА's Стоп stops everything too
 
             elif path.startswith("/tale"):
                 import storyteller
@@ -253,18 +270,8 @@ class WebServer:
                 self._set_pending(("content", "song", key), force=True)
 
             elif path == "/stop":
-                # Panic stop. Halt the hardware right here in the web thread —
-                # the main loop may be blocked inside TTS playback for seconds,
-                # and a stop button that waits for it is not a stop button.
-                import storyteller
-                storyteller.cancel()
-                if self._motors:
-                    self._motors.cancel_dance()
-                    self._motors.stop()
-                if self._servos:
-                    self._servos.cancel_dance()
                 self._json(conn, {"ok": True})
-                self._set_pending(("stop",), force=True)
+                self._panic()
 
             elif path == "/disco":
                 self._json(conn, {"ok": True})
@@ -272,7 +279,7 @@ class WebServer:
 
             elif path == "/stopdance":
                 self._json(conn, {"ok": True})
-                self._set_pending(("stopdance",))
+                self._panic()              # the dance's Стоп is a full stop too
 
             elif path.startswith("/head"):
                 if self._servos:
