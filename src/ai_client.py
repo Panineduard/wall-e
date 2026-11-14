@@ -28,9 +28,14 @@ def _multipart(fields, file_name, file_bytes, file_type=b"audio/wav"):
 
 
 def transcribe(wav_bytes):
-    # the prompt nudges Whisper toward the robot's name and command words
-    body = _multipart({"model": config.STT_MODEL, "language": "uk",
-                       "prompt": "Валлі, їдь вперед, назад, ліворуч, праворуч, стоп, потанцюй."},
+    # language=uk and NO prompt. Tested 2026-11-14 with recorded phrases:
+    # - any prompt gets echoed back on short audio — "Стоп" and "Їдь вперед"
+    #   came back as the prompt text itself (the old prompt listed commands,
+    #   so the robot then drove and danced through all of them);
+    # - a Ukrainian prompt also translated English speech into Ukrainian;
+    # - language=uk alone still returns English speech as English text, and
+    #   Russian as Russian (the persona then answers in Ukrainian).
+    body = _multipart({"model": config.STT_MODEL, "language": "uk"},
                       b"audio.wav", wav_bytes)
     resp = urequests.post(
         _WHISPER_URL,
@@ -145,7 +150,7 @@ def chat_tools(user_text, history, tools, system_extra="", force_tool=False):
 
     history_out = list(history or [])
     history_out.append({"role": "user", "content": user_text})
-    history_out.append({"role": "assistant", "content": reply or say or "(виконую)"})
+    history_out.append({"role": "assistant", "content": reply or say or "(doing it)"})
     return reply, say, history_out, steps
 
 

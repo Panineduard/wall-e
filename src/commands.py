@@ -18,28 +18,31 @@ TALES = ("sirko", "kolobok", "ivasyk")
 SONGS = ("smarahdove_nebo",)
 
 SYSTEM_EXTRA = """
-Ти керуєш своїм тілом через інструмент robot_actions. Якщо людина просить щось
-ЗРОБИТИ фізично (їхати, повернути, зупинитись, подивитись, танцювати, слідувати
-за нею) — виклич robot_actions. Розмова на будь-яку тему — просто відповідай словами.
-Рухайся ЛИШЕ на чітке, зрозуміле прохання. Якщо фраза безглузда, обірвана, схожа
-на шум чи на чужу розмову — нічого не роби з тілом, максимум попроси повторити.
-Поворот: degrees (90 = чверть оберту). Рух вперед/назад: seconds (1 с ≈ трохи).
-Записані казки: sirko (Сірко), kolobok (Колобок), ivasyk (Івасик-Телесик); пісня:
-smarahdove_nebo (Смарагдове небо). Кроки tale/song — ЛИШЕ коли просять саме їх.
-Будь-яку іншу історію, казку, вірш, жарт чи пояснення розповідай сам, словами.
-Якщо людина прощається чи каже, що розмову закінчено — додай крок end_dialog."""
+You control your body through the robot_actions tool. If the person asks you to
+DO something physical (drive, turn, stop, look, dance, follow them), call
+robot_actions. For conversation on any topic, just answer in words.
+Move ONLY on a clear, understandable request. If the phrase is nonsense, cut
+off, sounds like noise or like someone else's conversation, do nothing with
+your body; at most ask them to repeat.
+Turns: degrees (90 = a quarter turn). Forward/backward: seconds (1 s = a bit).
+Recorded tales: sirko (Сірко), kolobok (Колобок), ivasyk (Івасик-Телесик); song:
+smarahdove_nebo (Смарагдове небо). They are recorded in Ukrainian. Use the
+tale/song steps ONLY when the person asks for exactly those. Any other story,
+tale, poem, joke or explanation you tell yourself, in words.
+If the person says goodbye or that the conversation is over, add an end_dialog
+step."""
 
 TOOLS = [{
     "type": "function",
     "function": {
         "name": "robot_actions",
-        "description": "Виконати фізичні дії робота по черзі.",
+        "description": "Perform the robot's physical actions in order.",
         "parameters": {
             "type": "object",
             "properties": {
                 "say": {
                     "type": "string",
-                    "description": "Коротка фраза українською перед виконанням, напр. 'Їду вперед!'",
+                    "description": "A short phrase before acting, in the language of the conversation, e.g. 'Їду вперед!' or 'Driving forward!'",
                 },
                 "steps": {
                     "type": "array",
@@ -47,10 +50,10 @@ TOOLS = [{
                         "type": "object",
                         "properties": {
                             "action":  {"type": "string", "enum": list(ACTIONS)},
-                            "seconds": {"type": "number", "description": "для forward/backward"},
-                            "degrees": {"type": "number", "description": "для left/right"},
+                            "seconds": {"type": "number", "description": "for forward/backward"},
+                            "degrees": {"type": "number", "description": "for left/right"},
                             "key":     {"type": "string", "enum": list(TALES + SONGS),
-                                        "description": "для tale/song"},
+                                        "description": "for tale/song"},
                         },
                         "required": ["action"],
                     },
@@ -99,11 +102,13 @@ def clean(steps):
 
 
 CMD_EXTRA = """
-РЕЖИМ КОМАНД: людина керує тобою голосом. Кожне прохання про дію — одразу кроки
-robot_actions, якомога точніше, без зайвих слів (say: 1–3 слова). Розмиті прохання
-тлумач як рух: "під'їдь до мене" → forward, "покрутись" → left 360,
-"покажи, що вмієш" → dance. Якщо це питання чи прохання розповісти (наприклад,
-"розкажи про себе") — коротка відповідь словами, 1–2 речення, без інструмента."""
+COMMAND MODE: the person drives you by voice. Every request for an action
+becomes robot_actions steps right away, as precisely as possible, with no extra
+words (say: 1–3 words). Read vague requests as movement: "come to me" /
+"під'їдь до мене" -> forward, "spin around" / "покрутись" -> left 360,
+"show what you can do" / "покажи, що вмієш" -> dance. If it is a question or a
+request to tell something (e.g. "tell me about yourself" / "розкажи про себе"),
+give a short spoken answer, 1–2 sentences, without the tool."""
 
 
 # ── noise filter ─────────────────────────────────────────────────────────────
@@ -111,7 +116,11 @@ robot_actions, якомога точніше, без зайвих слів (say:
 # video subtitles. Acting on those made the robot drive "by itself".
 _HALLUCINATIONS = ("субтитр", "дякую за перегляд", "дякуємо за перегляд",
                    "підписуйтесь", "підписуйтеся", "продовження слідує",
-                   "amara", "редактор субтитрів", "до зустрічі", "thank you for watching")
+                   "amara", "редактор субтитрів", "до зустрічі", "thank you for watching",
+                   "thanks for watching", "subtitles by", "please subscribe",
+                   # echoes of the STT prompts (ai_client.transcribe), old and new
+                   "розмова українською з маленьким роботом",
+                   "валлі — маленький робот", "wall-e is a small robot")
 
 
 def is_noise(text):
@@ -124,7 +133,17 @@ def is_noise(text):
     letters = sum(1 for ch in t if ch.isalpha() or 0x0400 <= ord(ch) <= 0x04FF)
     if letters < 2:
         return True
-    return any(h in t for h in _HALLUCINATIONS)
+    if any(h in t for h in _HALLUCINATIONS):
+        return True
+    # A list of four or more different moves is the recognizer echoing a
+    # command list (its old prompt), not a person — nobody says
+    # "вперед, назад, ліворуч, праворуч, стоп, потанцюй" as one request.
+    acts = set()
+    for w in t.replace(",", " ").replace(".", " ").split():
+        for prefixes, action in _KEYS:
+            if any(w.startswith(p) for p in prefixes):
+                acts.add(action)
+    return len(acts) >= 4
 
 
 # ── fast path ────────────────────────────────────────────────────────────────
@@ -134,22 +153,25 @@ def is_noise(text):
 # conversation that happens to contain "вперед" is not hijacked.
 _KEYS = (
     # (word prefixes, action)
-    (("стоп", "зупин", "стій", "стiй", "хвати"), "stop"),
-    (("вперед", "уперед", "прям"), "forward"),
-    (("назад",), "backward"),
-    (("ліворуч", "вліво", "наліво", "лiворуч"), "left"),
-    (("праворуч", "вправо", "направо"), "right"),
-    (("розверн",), "around"),
-    (("танц", "потанц", "диско"), "dance"),
-    (("слідкуй", "слідуй", "переслід"), "follow_on"),
+    (("стоп", "зупин", "стій", "стiй", "хвати", "stop", "halt", "freeze"), "stop"),
+    (("вперед", "уперед", "прям", "forward", "ahead", "straight"), "forward"),
+    (("назад", "back", "reverse"), "backward"),
+    (("ліворуч", "вліво", "наліво", "лiворуч", "left"), "left"),
+    (("праворуч", "вправо", "направо", "right"), "right"),
+    (("розверн", "around"), "around"),
+    (("танц", "потанц", "диско", "danc", "disco", "boogie"), "dance"),
+    (("слідкуй", "слідуй", "переслід", "follow"), "follow_on"),
 )
 _FILLER = set("""валлі воллі валі уоллі робот будь ласка давай ну і й та а потім
 ще трохи трошки швидко повільно їдь поїдь їхай поїхали рушай рухайся рушайся
 поверни повернись повертай крутись їдемо поїдемо можеш можна мені за мною мене
-голову голова головою подивись глянь дивись подивися зроби будь-ласка""".split())
-_HEAD = ("голов", "подив", "глянь", "дивис")
-_LITTLE = ("трохи", "трошки")
-_MORE = ("далі", "довго", "багато", "сильно")
+голову голова головою подивись глянь дивись подивися зроби будь-ласка
+wall e walle wally robot please go drive move turn the a and then now let's lets
+come can you me your head look little bit slightly quick quickly slow slowly
+just ok okay hey""".split())
+_HEAD = ("голов", "подив", "глянь", "дивис", "head", "look")
+_LITTLE = ("трохи", "трошки", "little", "bit", "slightly")
+_MORE = ("далі", "довго", "багато", "сильно", "more", "far", "long")
 
 
 def _match(word):
