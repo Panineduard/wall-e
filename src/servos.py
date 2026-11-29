@@ -15,43 +15,21 @@ def _angle_to_duty(angle):
     return us * 65535 // _PERIOD_US
 
 
-# A cheap servo held at one angle keeps hunting around it (jitter, buzzing),
-# worse on a noisy supply. So pulses are sent only while the head moves, then
-# switched off: with no signal the servo goes limp and quiet, and the light
-# head just stays where it is.
-_RELEASE_BASE_MS = 120    # after the last write, plus travel time below
-_RELEASE_DEG_MS = 2       # SG90 ~0.1 s / 60 deg = 1.7 ms/deg
-
-
 class Servo:
-    def __init__(self, pin):
-        self._pwm = PWM(Pin(pin), freq=50, duty_u16=0)
-        self._angle = None
-        self._timer = None
-        try:
-            from machine import Timer
-            self._timer = Timer(0)
-        except Exception as e:
-            print("[SERVO] no timer, holding:", e)
+    """Pulses run continuously, so the servo actively holds its angle.
 
-    def _release(self, _t=None):
-        self._pwm.duty_u16(0)
+    (From 2026-11-14 to 11-20 pulses were cut after each move to stop a jitter
+    at rest; the jitter is gone now, and holding keeps the head from drifting.)
+    """
+
+    def __init__(self, pin):
+        self._pwm = PWM(Pin(pin), freq=50)
 
     def write(self, angle):
         angle = max(0, min(180, angle))
-        if angle == self._angle:
-            return          # already there — waking it up only makes it twitch
-        travel = abs(angle - self._angle) if self._angle is not None else 180
-        self._angle = angle
         self._pwm.duty_u16(_angle_to_duty(angle))
-        if self._timer:
-            self._timer.init(mode=self._timer.ONE_SHOT,
-                             period=_RELEASE_BASE_MS + travel * _RELEASE_DEG_MS,
-                             callback=self._release)
 
     def deinit(self):
-        if self._timer:
-            self._timer.deinit()
         self._pwm.deinit()
 
 

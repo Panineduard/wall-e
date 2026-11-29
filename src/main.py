@@ -364,8 +364,9 @@ def _run_steps(ws, steps):
         elif a == "stop":
             _full_stop()
         elif a in ("head_left", "head_right", "head_center") and _servos:
-            _servos.neck.write(c + 40 if a == "head_left" else
-                               c - 40 if a == "head_right" else c)
+            t = getattr(config, "SERVO_NECK_TURN", 80)   # same as the web ← / →
+            _servos.neck.write(c + t if a == "head_left" else
+                               c - t if a == "head_right" else c)
             utime.sleep_ms(400)
         elif a == "dance":
             _run_dance(ws, config.VOICE_DANCE_S * 1000)
