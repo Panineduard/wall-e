@@ -135,24 +135,38 @@ body {
 }
 
 #dpad {
-  display: grid; justify-content: center; gap: 10px;
-  grid-template-columns: repeat(3, clamp(52px,16vw,64px));
-  grid-template-rows:    repeat(3, clamp(52px,16vw,64px));
+  display: grid; justify-content: center; gap: 12px;
+  grid-template-columns: repeat(3, clamp(72px,26vw,110px));
+  grid-template-rows:    repeat(3, clamp(72px,26vw,110px));
 }
 .mv {
-  border-radius: 14px; border: 1px solid var(--line);
-  background: var(--panel); color: var(--text); font-size: 20px;
+  border-radius: 18px; border: 1px solid var(--line);
+  background: var(--panel); color: var(--text); font-size: 32px;
   display: flex; align-items: center; justify-content: center;
-  cursor: pointer; transition: transform 0.1s; touch-action: none; user-select: none;
+  cursor: pointer; transition: transform 0.1s; touch-action: none;
 }
 /* Hold-to-act controls must not let the browser claim the gesture as a scroll —
-   it fires pointercancel and the command is released the moment you touch. */
-.hold { touch-action: none; user-select: none; }
+   it fires pointercancel and the command is released the moment you touch.
+   iOS Safari and older Android WebViews ignore the unprefixed user-select, so
+   a long press selected the arrow glyph and popped the callout menu; the
+   browser then owned the gesture and the release could go missing. */
+#dpad, .mv, .hold {
+  touch-action: none;
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
 .mv:hover  { filter: brightness(1.25); }
 .mv:active { transform: scale(0.94); }
 .mv:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .mv.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 .mv.stop   { border-color: var(--err); background: var(--err-soft); color: var(--err); }
+
+/* head ← / → are held like the d-pad, so they get thumb-sized too */
+#head-left, #head-right {
+  flex: 1; min-height: 72px; justify-content: center; border-radius: 16px;
+}
+#head-left .icon, #head-right .icon { font-size: 30px; }
 
 /* speed slider */
 .speedrow {
@@ -248,11 +262,14 @@ body {
   /* thumb clusters: hard against the edges, vertically centred */
   .drive { gap: 7px; justify-items: center; }
   #dpad {
-    gap: 7px;
-    grid-template-columns: repeat(3, clamp(48px, 15vh, 62px));
-    grid-template-rows:    repeat(3, clamp(48px, 15vh, 62px));
+    gap: 8px;
+    grid-template-columns: repeat(3, clamp(58px, 24vh, 92px));
+    grid-template-rows:    repeat(3, clamp(58px, 24vh, 92px));
   }
-  .mv { font-size: 22px; border-radius: 12px; }
+  .mv { font-size: 30px; border-radius: 16px; }
+  /* stacked in the side column; still well over thumb size */
+  #head-left, #head-right { min-height: 60px; }
+  #head-left .icon, #head-right .icon { font-size: 26px; }
 
   .col-side .row { flex-direction: column; }
   .col-side .btn { width: 100%; justify-content: center; }
@@ -461,24 +478,60 @@ var _busy = false;
 // the release always lands on it even if the finger drifts off. Without it a
 // slight slide either leaves the tracks running or — with a pointerleave
 // handler — cuts the command the instant you move.
+//
+// Every way a hold can end must release it, or the tracks keep running:
+// lifting the finger, the browser cancelling the gesture, losing pointer
+// capture, and the page going to the background (app switch, call, screen
+// lock) — none of those deliver a pointerup.
+var _releasers = [];
 function bindHold(el, onDown, onUp) {
-  var held = false;
+  var held = null;                       // pointerId of the finger holding it
   el.addEventListener('pointerdown', function(ev) {
     ev.preventDefault();
-    held = true;
+    if (held !== null) return;           // a second finger on the same button
+    held = ev.pointerId;
     try { el.setPointerCapture(ev.pointerId); } catch (e) {}
     el.classList.add('active');
     onDown();
   });
   function release(ev) {
-    if (!held) return;
-    held = false;
-    try { el.releasePointerCapture(ev.pointerId); } catch (e) {}
+    if (held === null) return;
+    if (ev && ev.pointerId !== undefined && ev.pointerId !== held) return;
+    var id = held;
+    held = null;
+    try { el.releasePointerCapture(id); } catch (e) {}
     el.classList.remove('active');
     onUp();
   }
   el.addEventListener('pointerup', release);
   el.addEventListener('pointercancel', release);
+  el.addEventListener('lostpointercapture', release);
+  // long-press menu / selection would steal the gesture
+  el.addEventListener('contextmenu', function(ev) { ev.preventDefault(); });
+  el.addEventListener('selectstart', function(ev) { ev.preventDefault(); });
+  _releasers.push(function() { release(null); });
+}
+function releaseAllHolds() {
+  for (var i = 0; i < _releasers.length; i++) _releasers[i]();
+}
+window.addEventListener('blur', releaseAllHolds);
+window.addEventListener('pagehide', releaseAllHolds);
+document.addEventListener('visibilitychange', function() {
+  if (document.hidden) releaseAllHolds();
+});
+
+// Stop must arrive even over flaky Wi-Fi: retry a few times on failure.
+function sendStop(tries) {
+  var xhr = new XMLHttpRequest();
+  xhr.open('GET', BASE + '/motor?action=stop', true);
+  xhr.timeout = 1500;
+  function retry() {
+    if (tries > 1) setTimeout(function() { sendStop(tries - 1); }, 150);
+    else log('✗ стоп не дійшов', false);
+  }
+  xhr.onerror = retry;
+  xhr.ontimeout = retry;
+  xhr.send();
 }
 
 // ── head ─────────────────────────────────────────────────────────────────────
@@ -609,7 +662,7 @@ function drive(btn, action) {
       var dir = el.getAttribute('data-dir');
       bindHold(el,
         function() { req('/motor?action=' + dir, LABELS[dir] || dir); },
-        function() { req('/motor?action=stop', null); });
+        function() { sendStop(3); });
     })(pad[i]);
   }
   bindHold(document.getElementById('head-left'),

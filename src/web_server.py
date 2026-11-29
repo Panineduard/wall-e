@@ -287,8 +287,9 @@ class WebServer:
                     # local to all of _handle and broke /status and /listen
                     d = self._param(path, "dir")
                     c = config.SERVO_NECK_CENTER
-                    if d == "left":     self._servos.neck.write(c + 40)
-                    elif d == "right":  self._servos.neck.write(c - 40)
+                    t = getattr(config, "SERVO_NECK_TURN", 80)
+                    if d == "left":     self._servos.neck.write(c + t)
+                    elif d == "right":  self._servos.neck.write(c - t)
                     elif d == "center": self._servos.neck.write(c)
                 self._json(conn, {"ok": True})
 
