@@ -36,6 +36,14 @@ _mode   = ["talk"]         # "talk" = free conversation, "cmd" = commands only
 _detail = None          # short ASCII note for the OLED, e.g. which tale
 
 
+def _cam_state():
+    try:
+        import camera
+        return camera.state()
+    except Exception:
+        return None
+
+
 def set_status(text, detail=None):
     """Set status and its detail together, so a stale detail never outlives
     the status it described."""
@@ -228,7 +236,18 @@ class WebServer:
                                   "cm": -1 if _last_cm[0] is None else _last_cm[0],
                                   "mic": config.ENABLE_MIC,
                                   "dialog": _dialog[0],
-                                  "mode": _mode[0] if _dialog[0] else None})
+                                  "mode": _mode[0] if _dialog[0] else None,
+                                  "cam": _cam_state()})
+
+            elif path.startswith("/cam"):
+                import camera
+                on = self._param(path, "on")
+                fl = self._param(path, "flash")
+                if on:
+                    camera.set_on(on == "1")
+                if fl:
+                    camera.flash(int(fl) if fl.isdigit() else 0)
+                self._json(conn, {"ok": True, "cam": _cam_state()})
 
             elif path.startswith("/follow"):
                 on = self._param(path, "on") == "1"
@@ -273,6 +292,15 @@ class WebServer:
                 self._json(conn, {"ok": True})
                 self._panic()
 
+            elif path == "/say":
+                # "Скажи це": the text travels in the POST body (UTF-8)
+                text = body.decode("utf-8", "ignore").strip()[:config.SAY_MAX_CHARS]
+                if text:
+                    self._json(conn, {"ok": True})
+                    self._interrupt(("say", text))
+                else:
+                    self._json(conn, {"ok": False, "error": "empty"})
+
             elif path == "/disco":
                 self._json(conn, {"ok": True})
                 self._interrupt(("disco",))
@@ -307,8 +335,8 @@ class WebServer:
                         self._motors.forward(fwd_duty)
                         if self._servos: self._servos.start_driving()
                     elif action == "backward": self._motors.backward(fwd_duty)
-                    elif action == "left":     self._motors.turn_left(turn_duty)
-                    elif action == "right":    self._motors.turn_right(turn_duty)
+                    elif action == "left":     self._motors.turn_left(turn_duty, wait=False)
+                    elif action == "right":    self._motors.turn_right(turn_duty, wait=False)
                     elif action == "stop":
                         self._motors.stop()
                         if self._servos: self._servos.stop_driving()

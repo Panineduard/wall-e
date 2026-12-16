@@ -447,6 +447,10 @@ def _dispatch(ws, pending):
         return
     elif kind == "follow":
         _set_follow(pending[1])
+    elif kind == "say":
+        web_server.set_status(web_server.S_SPEAKING, "say")
+        print("Say:", pending[1])
+        _say_reply(pending[1])
     ws.ready()
 
 
@@ -637,12 +641,22 @@ def main():
     display.boot("booting", "BROWNOUT reset!" if cause == "BROWNOUT_RESET" else None)
     print("Wall-E booting... (7s upload window)")
     utime.sleep(7)
+    try:
+        import camera
+        camera.start()       # answers the camera's "WIFI?" (NOWIFI until we are on)
+    except Exception as e:
+        print("[CAM] not available:", e)
     display.boot("WiFi...", "searching")
     if not wifi_manager.connect():
         _setup_mode()
         return
     ip = wifi_manager.ip()
     print("WiFi OK —", ip, wifi_manager.ssid())
+    try:
+        import camera
+        camera.wifi_changed()    # hand the camera our network right away
+    except Exception as e:
+        print("[CAM]", e)
     print("Web UI: http://" + ip)
 
     _ws = web_server.WebServer(_motors, None, None, servos=_servos)

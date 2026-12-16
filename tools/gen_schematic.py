@@ -68,7 +68,7 @@ LX0, LX1 = 120, 320          # left module column
 RX0, RX1 = 900, 1080         # right module column
 
 # ESP32 board
-add('<rect class="board" x="%d" y="70" width="%d" height="740" rx="10"/>' % (BX0, BX1 - BX0))
+add('<rect class="board" x="%d" y="70" width="%d" height="880" rx="10"/>' % (BX0, BX1 - BX0))
 text(640, 98, '<tspan class="ref">U1</tspan> ESP32‑S3 DevKitC‑1', "ttl", "middle")
 text(640, 116, "N16R8 • 3.3 V логіка, не 5 V‑толерантна", "sub", "middle")
 
@@ -90,7 +90,7 @@ def mpin_l(y, name, x=RX0):    # pin on a right-column module (left edge)
 
 # inside the board
 text(640, 490, "GPIO 0 — кнопка BOOT (на платі)", "note", "middle")
-text(640, 510, "вільні: GPIO 6, 14, 16, 21, 39, 40, 47", "note", "middle")
+text(640, 510, "вільні: GPIO 14, 21, 39, 40, 47", "note", "middle")
 text(640, 530, "живлення — див. лист B", "note", "middle")
 
 # ── J2 OLED ──────────────────────────────────────────────────────────────────
@@ -185,6 +185,18 @@ mpin_l(790, "ECHO"); bpin_r(790, "GPIO 1")
 res_h(RX0, 830, 790, "R1 1 kΩ"); dot(830, 790); wire([(830, 790), (BX1, 790)])
 res_v(830, 790, 838, "R2 2 kΩ"); gnd(830, 838)
 
+# ── J8 ESP32-CAM ─────────────────────────────────────────────────────────────
+# Its own ESP32 + OV2640: streams video over Wi-Fi, takes commands over UART
+# and asks the robot for its Wi-Fi network ("WIFI?").
+# 1 kΩ in each data line limits back-powering when only one board is on.
+box(LX0, 800, LX1 - LX0, 150, "J8", "ESP32‑CAM", "AI‑Thinker • UART 115200")
+mpin_r(845, "5V"); rail(LX1, 845, "5V", 1, "pwr5")
+mpin_r(870, "GND"); gnd_side(LX1, 870, 1)
+mpin_r(900, "IO13 (RX)"); bpin_l(900, "GPIO 6 (TX)"); res_h(LX1, BX0, 900, "R4 1 kΩ")
+mpin_r(930, "IO2 (TX)");  bpin_l(930, "GPIO 16 (RX)"); res_h(LX1, BX0, 930, "R5 1 kΩ")
+text(485, 894, "CAM_RX", "net", "middle"); text(485, 924, "CAM_TX", "net", "middle")
+text(LX0, 974, "прошивка camera/RobotCam • відео: http://&lt;ip камери&gt;:81/stream", "note")
+
 MAIN = "\n".join(S)
 
 # ── power sheet ──────────────────────────────────────────────────────────────
@@ -206,9 +218,10 @@ text(452, 154, "5V", "gpio", "end"); text(452, 194, "3V3", "gpio", "end")
 
 # 5 V rail
 wire([(460, 150), (1150, 150)], "pwr5"); text(1150, 142, "+5V", "flag pwr5", "end")
-for x, t, s in ((610, "J4 MAX98357A", "VIN"), (760, "J5 L298N", "+5V логіки"),
-                (910, "J6 серво шиї", "V+"), (1060, "J7 HC‑SR04", "VCC")):
-    dot(x, 150); wire([(x, 150), (x, 240)], "pwr5"); pbox(x - 65, 240, 130, 50, t, s)
+for x, t, s in ((560, "J4 MAX98357A", "VIN"), (690, "J5 L298N", "+5V логіки"),
+                (820, "J6 серво шиї", "V+"), (950, "J7 HC‑SR04", "VCC"),
+                (1080, "J8 ESP32‑CAM", "5V, до ~300 mA")):
+    dot(x, 150); wire([(x, 150), (x, 240)], "pwr5"); pbox(x - 61, 240, 122, 50, t, s)
 # 3V3 rail
 wire([(460, 190), (500, 190), (500, 320), (1150, 320)], "pwr3")
 text(1150, 312, "+3V3", "flag pwr3", "end")
@@ -245,8 +258,11 @@ PINS = [
     ("J7 HC‑SR04", "TRIG", "2", ""),
     ("J7 HC‑SR04", "ECHO", "1 через R1/R2", "дільник 5 V → 3.3 V"),
     ("J7 HC‑SR04", "VCC / GND", "5V / GND", ""),
+    ("J8 ESP32‑CAM", "IO13 (RX)", "6 через R4 1 kΩ", "робот → камера, UART 115200"),
+    ("J8 ESP32‑CAM", "IO2 (TX)", "16 через R5 1 kΩ", "камера → робот"),
+    ("J8 ESP32‑CAM", "5V / GND", "5V / GND", "від логічного 5 V, <b>не</b> від моторного пака"),
     ("— кнопка BOOT", "на платі", "0", "утримати при старті → REPL"),
-    ("— вільні", "", "6, 14, 16, 21, 39, 40, 47", "на майбутнє"),
+    ("— вільні", "", "14, 21, 39, 40, 47", "на майбутнє"),
     ("— НЕ використовувати", "", "26–37, 19/20, 43/44, 3, 45, 46, 38, 48", "пам'ять, USB, UART, старт, RGB‑LED"),
 ]
 rows = "\n".join("<tr><td>%s</td><td>%s</td><td class='mono'>%s</td><td>%s</td></tr>" % r for r in PINS)
@@ -325,8 +341,8 @@ footer{color:var(--muted);font-size:.85rem;margin-top:18px}
 Живлення на листі A позначене прапорцями (<b>5V</b>, <b>3V3</b>, земля), а самі шини показані на листі B.</p>
 
 <section class="sheet">
-<header><b>Лист A · сигнальні з’єднання</b><span>ESP32 у центрі • ліворуч дисплей і аудіо • праворуч рух і датчик</span></header>
-<svg viewBox="0 0 1280 870" role="img" aria-label="Сигнальна схема Wall-E">
+<header><b>Лист A · сигнальні з’єднання</b><span>ESP32 у центрі • ліворуч дисплей, аудіо і камера • праворуч рух і датчик</span></header>
+<svg viewBox="0 0 1280 990" role="img" aria-label="Сигнальна схема Wall-E">
 @@MAIN@@
 </svg>
 <div class="legend">
@@ -353,6 +369,8 @@ footer{color:var(--muted);font-size:.85rem;margin-top:18px}
 <div class="card"><h3>L298N: 4 дроти</h3><p>Перемички ENA та ENB залишаються на модулі, тож міст завжди увімкнений. Напрямок і швидкість задає ШІМ на IN‑пінах: вперед — ШІМ на IN1 (IN3), а IN2 (IN4) у нулі; назад — навпаки; обидва в нулі — мотор вільно зупиняється.</p></div>
 <div class="card warn"><h3>L298N: перемичка 5V‑EN</h3><p>Якщо перемичку стабілізатора на L298N встановлено, його клема +5V стає <b>виходом</b>. Тоді не з’єднуйте її з 5V плати — двоє джерел на одній шині. Або зніміть перемичку, або залиште клему +5V непід’єднаною.</p></div>
 <div class="card warn"><h3>Моторний пак — окремо</h3><p>L298N «з’їдає» ≈2 V, тому від 5 V мотори майже не їдуть. Пак 7.4 V на клему VS, мінус пака — на спільну GND. Скидання плати під час руху — це зазвичай просідання живлення (brownout).</p></div>
+<div class="card"><h3>Камера ESP32‑CAM</h3><p>Окрема плата зі своїм ESP32: відео йде по Wi‑Fi прямо в браузер, а з роботом вона говорить по UART (GPIO 6 → IO13, IO2 → GPIO 16, спільна GND). Обидві плати 3.3 V — перетворювач рівнів не потрібен. Резистори 1 kΩ захищають, коли одна плата ввімкнена, а інша ні (наприклад, камера на USB для прошивки). Wi‑Fi камера запитує в робота: <code>WIFI?</code> → <code>WIFI &lt;ssid&gt;⇥&lt;пароль&gt;</code> (або <code>NOWIFI</code>, якщо робот сам без мережі).</p></div>
+<div class="card warn"><h3>Камера: живлення</h3><p>ESP32‑CAM бере до ~300 mA з Wi‑Fi і більше з увімкненим білим світлодіодом. Живити від логічного 5 V, не від моторного пака. Просідання від моторів перезапускає її так само, як плату робота: конденсатор 100–470 µF біля її піна 5V допоможе.</p></div>
 <div class="card warn"><h3>Захист нової плати</h3><p>Моторам — окремий акумулятор, платі — окремий понижувальний перетворювач 5 V. Конденсатор 470–1000 µF на шину 5 V біля драйвера моторів. Не живіть плату одночасно від USB і від 5 V‑піна без потреби.</p></div>
 </div>
 
