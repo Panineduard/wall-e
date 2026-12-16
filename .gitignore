@@ -3,3 +3,7 @@ __pycache__/
 *.pyc
 src/config.py
 .idea
+
+# Arduino build output of the camera sketches
+camera/*/build/
+.tmp_cam_build/

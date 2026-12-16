@@ -52,9 +52,13 @@ class Motors:
         self.left  = Track(config.MOTOR_L_IN3, config.MOTOR_L_IN4)
         self._dancing = False
         self._stop_dance = [True]
+        # stop() bumps the generation: a ramp still running (in any thread)
+        # sees it changed and quits instead of driving the tracks again
+        self._gen = 0
+        self._lock = _thread.allocate_lock()
 
     # ── core drive ───────────────────────────────────────────────────────────
-    def drive(self, rd, rf, ld, lf, ramp_ms=None):
+    def drive(self, rd, rf, ld, lf, ramp_ms=None, steps=None):
         """Ease both tracks to their target duties. Returns ms consumed.
 
         Stepping straight to a duty pulls the entire current swing in one go;
@@ -67,8 +71,9 @@ class Motors:
         and hard on the H-bridge besides.
         """
         ms    = config.MOTOR_RAMP_MS if ramp_ms is None else ramp_ms
-        steps = config.MOTOR_RAMP_STEPS
+        steps = steps or config.MOTOR_RAMP_STEPS
         used  = 0
+        gen   = self._gen
 
         # direction flip while moving — ramp down before changing direction
         flip_r = self.right.duty and rf != self.right.fwd
@@ -76,7 +81,7 @@ class Motors:
         if flip_r or flip_l:
             used += self._ramp(0 if flip_r else self.right.duty, self.right.fwd,
                                0 if flip_l else self.left.duty,  self.left.fwd,
-                               ms, steps)
+                               ms, steps, gen)
 
         # from rest, climb past the target to break static friction
         peak_r = rd
@@ -87,7 +92,9 @@ class Motors:
             if ld and not self.left.duty:
                 peak_l = max(ld, config.MOTOR_BREAKAWAY)
 
-        used += self._ramp(peak_r, rf, peak_l, lf, ms, steps)
+        used += self._ramp(peak_r, rf, peak_l, lf, ms, steps, gen)
+        if self._gen != gen:
+            return used                 # stopped while ramping
         if peak_r != rd or peak_l != ld:
             # Hold the kick. The ramp only reaches the breakaway duty on its
             # final step, so dropping straight back to the target gave it one
@@ -96,11 +103,22 @@ class Motors:
             if config.MOTOR_KICK_MS > 0:
                 utime.sleep_ms(config.MOTOR_KICK_MS)
                 used += config.MOTOR_KICK_MS
-            self.right.set(rd, rf)      # ease back off the breakaway overshoot
-            self.left.set(ld, lf)
+            with self._lock:
+                if self._gen == gen:
+                    self.right.set(rd, rf)      # ease back off the breakaway overshoot
+                    self.left.set(ld, lf)
         return used
 
-    def _ramp(self, r_target, rf, l_target, lf, ms, steps):
+    def _set_both(self, rd, rf, ld, lf, gen):
+        """Set both tracks unless stop() came in meanwhile. False = stopped."""
+        with self._lock:
+            if gen is not None and self._gen != gen:
+                return False
+            self.right.set(rd, rf)
+            self.left.set(ld, lf)
+            return True
+
+    def _ramp(self, r_target, rf, l_target, lf, ms, steps, gen=None):
         r0, l0 = self.right.duty, self.left.duty
 
         # Starting from rest, begin the ramp at MOTOR_MIN_DUTY rather than 0.
@@ -116,13 +134,13 @@ class Motors:
                 l0 = min(floor, l_target)
 
         if ms <= 0 or steps <= 1 or (r0 == r_target and l0 == l_target):
-            self.right.set(r_target, rf)
-            self.left.set(l_target, lf)
+            self._set_both(r_target, rf, l_target, lf, gen)
             return 0
         dt = ms // steps
         for i in range(1, steps + 1):
-            self.right.set(r0 + (r_target - r0) * i // steps, rf)
-            self.left.set(l0 + (l_target - l0) * i // steps, lf)
+            if not self._set_both(r0 + (r_target - r0) * i // steps, rf,
+                                  l0 + (l_target - l0) * i // steps, lf, gen):
+                return dt * i
             utime.sleep_ms(dt)
         return dt * steps
 
@@ -137,17 +155,36 @@ class Motors:
         s = speed or config.MOTOR_SPEED_FULL
         return self.drive(s, False, s, False, ramp_ms)
 
-    def turn_left(self, speed=None, ramp_ms=None):
+    def turn_left(self, speed=None, ramp_ms=None, wait=True):
         s = speed or config.MOTOR_SPEED_TURN
-        return self.drive(s, False, s, True, ramp_ms)
+        return self._turn(s, False, s, True, ramp_ms, wait)
 
-    def turn_right(self, speed=None, ramp_ms=None):
+    def turn_right(self, speed=None, ramp_ms=None, wait=True):
         s = speed or config.MOTOR_SPEED_TURN
-        return self.drive(s, True, s, False, ramp_ms)
+        return self._turn(s, True, s, False, ramp_ms, wait)
+
+    def _turn(self, rd, rf, ld, lf, ramp_ms, wait):
+        # pivots ease in over MOTOR_TURN_RAMP_MS unless the caller asks otherwise
+        if ramp_ms is None:
+            ramp_ms = getattr(config, "MOTOR_TURN_RAMP_MS", None)
+            steps = getattr(config, "MOTOR_TURN_RAMP_STEPS", None)
+        else:
+            steps = None
+        if wait:
+            return self.drive(rd, rf, ld, lf, ramp_ms, steps)
+        # wait=False (web buttons): ramp in the background, so the web thread is
+        # free at once and a Stop arriving mid-ramp is handled immediately
+        try:
+            _thread.start_new_thread(self.drive, (rd, rf, ld, lf, ramp_ms, steps))
+        except Exception:
+            return self.drive(rd, rf, ld, lf, ramp_ms, steps)   # no thread left: block
+        return 0
 
     def stop(self):
-        self.right.stop()
-        self.left.stop()
+        with self._lock:
+            self._gen += 1
+            self.right.stop()
+            self.left.stop()
 
     # ── dance ────────────────────────────────────────────────────────────────
     def _dance_loop(self, stop_flag):

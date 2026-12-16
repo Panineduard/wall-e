@@ -72,13 +72,13 @@ footer{color:var(--muted);font-size:.85rem;margin-top:18px}
 Живлення на листі A позначене прапорцями (<b>5V</b>, <b>3V3</b>, земля), а самі шини показані на листі B.</p>
 
 <section class="sheet">
-<header><b>Лист A · сигнальні з’єднання</b><span>ESP32 у центрі • ліворуч дисплей і аудіо • праворуч рух і датчик</span></header>
-<svg viewBox="0 0 1280 870" role="img" aria-label="Сигнальна схема Wall-E">
-<rect class="board" x="520" y="70" width="240" height="740" rx="10"/>
+<header><b>Лист A · сигнальні з’єднання</b><span>ESP32 у центрі • ліворуч дисплей, аудіо і камера • праворуч рух і датчик</span></header>
+<svg viewBox="0 0 1280 990" role="img" aria-label="Сигнальна схема Wall-E">
+<rect class="board" x="520" y="70" width="240" height="880" rx="10"/>
 <text class="ttl" x="640" y="98" text-anchor="middle"><tspan class="ref">U1</tspan> ESP32‑S3 DevKitC‑1</text>
 <text class="sub" x="640" y="116" text-anchor="middle">N16R8 • 3.3 V логіка, не 5 V‑толерантна</text>
 <text class="note" x="640" y="490" text-anchor="middle">GPIO 0 — кнопка BOOT (на платі)</text>
-<text class="note" x="640" y="510" text-anchor="middle">вільні: GPIO 6, 14, 16, 21, 39, 40, 47</text>
+<text class="note" x="640" y="510" text-anchor="middle">вільні: GPIO 14, 21, 39, 40, 47</text>
 <text class="note" x="640" y="530" text-anchor="middle">живлення — див. лист B</text>
 <rect class="mod" x="120" y="70" width="200" height="165" rx="6"/>
 <text class="ttl" x="132" y="92" text-anchor="start"><tspan class="ref">J2</tspan> OLED 0.91″</text>
@@ -310,6 +310,37 @@ footer{color:var(--muted);font-size:.85rem;margin-top:18px}
 <rect class="res" x="824" y="796" width="12" height="36"/>
 <text class="val" x="841" y="818" text-anchor="start">R2 2 kΩ</text>
 <path class="w pwr0" d="M830 838 V848 M821 848 H839 M824 852 H836 M827 856 H833"/>
+<rect class="mod" x="120" y="800" width="200" height="150" rx="6"/>
+<text class="ttl" x="132" y="822" text-anchor="start"><tspan class="ref">J8</tspan> ESP32‑CAM</text>
+<text class="sub" x="132" y="838" text-anchor="start">AI‑Thinker • UART 115200</text>
+<rect class="mpin" x="316" y="841" width="8" height="8"/>
+<text class="pin" x="310" y="849" text-anchor="end">5V</text>
+<path class="w pwr5" d="M320 845 L346 845"/>
+<path class="w pwr5" d="M346 837 V853"/>
+<text class="flag pwr5" x="352" y="849" text-anchor="start">5V</text>
+<rect class="mpin" x="316" y="866" width="8" height="8"/>
+<text class="pin" x="310" y="874" text-anchor="end">GND</text>
+<path class="w pwr0" d="M320 870 L346 870"/>
+<path class="w pwr0" d="M346 870 V880 M337 880 H355 M340 884 H352 M343 888 H349"/>
+<rect class="mpin" x="316" y="896" width="8" height="8"/>
+<text class="pin" x="310" y="904" text-anchor="end">IO13 (RX)</text>
+<rect class="bpin" x="516" y="896" width="8" height="8"/>
+<text class="gpio" x="530" y="904" text-anchor="start">GPIO 6 (TX)</text>
+<path class="w sig" d="M320 900 L402 900"/>
+<path class="w sig" d="M438 900 L520 900"/>
+<rect class="res" x="402" y="894" width="36" height="12"/>
+<text class="val" x="420" y="889" text-anchor="middle">R4 1 kΩ</text>
+<rect class="mpin" x="316" y="926" width="8" height="8"/>
+<text class="pin" x="310" y="934" text-anchor="end">IO2 (TX)</text>
+<rect class="bpin" x="516" y="926" width="8" height="8"/>
+<text class="gpio" x="530" y="934" text-anchor="start">GPIO 16 (RX)</text>
+<path class="w sig" d="M320 930 L402 930"/>
+<path class="w sig" d="M438 930 L520 930"/>
+<rect class="res" x="402" y="924" width="36" height="12"/>
+<text class="val" x="420" y="919" text-anchor="middle">R5 1 kΩ</text>
+<text class="net" x="485" y="894" text-anchor="middle">CAM_RX</text>
+<text class="net" x="485" y="924" text-anchor="middle">CAM_TX</text>
+<text class="note" x="120" y="974" text-anchor="start">прошивка camera/RobotCam • відео: http://&lt;ip камери&gt;:81/stream</text>
 </svg>
 <div class="legend">
 <span><i style="border-color:#1d5fa8"></i>сигнал GPIO</span>
@@ -339,26 +370,31 @@ footer{color:var(--muted);font-size:.85rem;margin-top:18px}
 <text class="gpio" x="452" y="194" text-anchor="end">3V3</text>
 <path class="w pwr5" d="M460 150 L1150 150"/>
 <text class="flag pwr5" x="1150" y="142" text-anchor="end">+5V</text>
-<circle class="jn" cx="610" cy="150" r="4"/>
-<path class="w pwr5" d="M610 150 L610 240"/>
-<rect class="mod" x="545" y="240" width="130" height="50" rx="6"/>
-<text class="ttl" x="610" y="262" text-anchor="middle">J4 MAX98357A</text>
-<text class="sub" x="610" y="279" text-anchor="middle">VIN</text>
-<circle class="jn" cx="760" cy="150" r="4"/>
-<path class="w pwr5" d="M760 150 L760 240"/>
-<rect class="mod" x="695" y="240" width="130" height="50" rx="6"/>
-<text class="ttl" x="760" y="262" text-anchor="middle">J5 L298N</text>
-<text class="sub" x="760" y="279" text-anchor="middle">+5V логіки</text>
-<circle class="jn" cx="910" cy="150" r="4"/>
-<path class="w pwr5" d="M910 150 L910 240"/>
-<rect class="mod" x="845" y="240" width="130" height="50" rx="6"/>
-<text class="ttl" x="910" y="262" text-anchor="middle">J6 серво шиї</text>
-<text class="sub" x="910" y="279" text-anchor="middle">V+</text>
-<circle class="jn" cx="1060" cy="150" r="4"/>
-<path class="w pwr5" d="M1060 150 L1060 240"/>
-<rect class="mod" x="995" y="240" width="130" height="50" rx="6"/>
-<text class="ttl" x="1060" y="262" text-anchor="middle">J7 HC‑SR04</text>
-<text class="sub" x="1060" y="279" text-anchor="middle">VCC</text>
+<circle class="jn" cx="560" cy="150" r="4"/>
+<path class="w pwr5" d="M560 150 L560 240"/>
+<rect class="mod" x="499" y="240" width="122" height="50" rx="6"/>
+<text class="ttl" x="560" y="262" text-anchor="middle">J4 MAX98357A</text>
+<text class="sub" x="560" y="279" text-anchor="middle">VIN</text>
+<circle class="jn" cx="690" cy="150" r="4"/>
+<path class="w pwr5" d="M690 150 L690 240"/>
+<rect class="mod" x="629" y="240" width="122" height="50" rx="6"/>
+<text class="ttl" x="690" y="262" text-anchor="middle">J5 L298N</text>
+<text class="sub" x="690" y="279" text-anchor="middle">+5V логіки</text>
+<circle class="jn" cx="820" cy="150" r="4"/>
+<path class="w pwr5" d="M820 150 L820 240"/>
+<rect class="mod" x="759" y="240" width="122" height="50" rx="6"/>
+<text class="ttl" x="820" y="262" text-anchor="middle">J6 серво шиї</text>
+<text class="sub" x="820" y="279" text-anchor="middle">V+</text>
+<circle class="jn" cx="950" cy="150" r="4"/>
+<path class="w pwr5" d="M950 150 L950 240"/>
+<rect class="mod" x="889" y="240" width="122" height="50" rx="6"/>
+<text class="ttl" x="950" y="262" text-anchor="middle">J7 HC‑SR04</text>
+<text class="sub" x="950" y="279" text-anchor="middle">VCC</text>
+<circle class="jn" cx="1080" cy="150" r="4"/>
+<path class="w pwr5" d="M1080 150 L1080 240"/>
+<rect class="mod" x="1019" y="240" width="122" height="50" rx="6"/>
+<text class="ttl" x="1080" y="262" text-anchor="middle">J8 ESP32‑CAM</text>
+<text class="sub" x="1080" y="279" text-anchor="middle">5V, до ~300 mA</text>
 <path class="w pwr3" d="M460 190 L500 190 L500 320 L1150 320"/>
 <text class="flag pwr3" x="1150" y="312" text-anchor="end">+3V3</text>
 <circle class="jn" cx="760" cy="320" r="4"/>
@@ -390,6 +426,8 @@ footer{color:var(--muted);font-size:.85rem;margin-top:18px}
 <div class="card"><h3>L298N: 4 дроти</h3><p>Перемички ENA та ENB залишаються на модулі, тож міст завжди увімкнений. Напрямок і швидкість задає ШІМ на IN‑пінах: вперед — ШІМ на IN1 (IN3), а IN2 (IN4) у нулі; назад — навпаки; обидва в нулі — мотор вільно зупиняється.</p></div>
 <div class="card warn"><h3>L298N: перемичка 5V‑EN</h3><p>Якщо перемичку стабілізатора на L298N встановлено, його клема +5V стає <b>виходом</b>. Тоді не з’єднуйте її з 5V плати — двоє джерел на одній шині. Або зніміть перемичку, або залиште клему +5V непід’єднаною.</p></div>
 <div class="card warn"><h3>Моторний пак — окремо</h3><p>L298N «з’їдає» ≈2 V, тому від 5 V мотори майже не їдуть. Пак 7.4 V на клему VS, мінус пака — на спільну GND. Скидання плати під час руху — це зазвичай просідання живлення (brownout).</p></div>
+<div class="card"><h3>Камера ESP32‑CAM</h3><p>Окрема плата зі своїм ESP32: відео йде по Wi‑Fi прямо в браузер, а з роботом вона говорить по UART (GPIO 6 → IO13, IO2 → GPIO 16, спільна GND). Обидві плати 3.3 V — перетворювач рівнів не потрібен. Резистори 1 kΩ захищають, коли одна плата ввімкнена, а інша ні (наприклад, камера на USB для прошивки). Wi‑Fi камера запитує в робота: <code>WIFI?</code> → <code>WIFI &lt;ssid&gt;⇥&lt;пароль&gt;</code> (або <code>NOWIFI</code>, якщо робот сам без мережі).</p></div>
+<div class="card warn"><h3>Камера: живлення</h3><p>ESP32‑CAM бере до ~300 mA з Wi‑Fi і більше з увімкненим білим світлодіодом. Живити від логічного 5 V, не від моторного пака. Просідання від моторів перезапускає її так само, як плату робота: конденсатор 100–470 µF біля її піна 5V допоможе.</p></div>
 <div class="card warn"><h3>Захист нової плати</h3><p>Моторам — окремий акумулятор, платі — окремий понижувальний перетворювач 5 V. Конденсатор 470–1000 µF на шину 5 V біля драйвера моторів. Не живіть плату одночасно від USB і від 5 V‑піна без потреби.</p></div>
 </div>
 
@@ -414,8 +452,11 @@ footer{color:var(--muted);font-size:.85rem;margin-top:18px}
 <tr><td>J7 HC‑SR04</td><td>TRIG</td><td class='mono'>2</td><td></td></tr>
 <tr><td>J7 HC‑SR04</td><td>ECHO</td><td class='mono'>1 через R1/R2</td><td>дільник 5 V → 3.3 V</td></tr>
 <tr><td>J7 HC‑SR04</td><td>VCC / GND</td><td class='mono'>5V / GND</td><td></td></tr>
+<tr><td>J8 ESP32‑CAM</td><td>IO13 (RX)</td><td class='mono'>6 через R4 1 kΩ</td><td>робот → камера, UART 115200</td></tr>
+<tr><td>J8 ESP32‑CAM</td><td>IO2 (TX)</td><td class='mono'>16 через R5 1 kΩ</td><td>камера → робот</td></tr>
+<tr><td>J8 ESP32‑CAM</td><td>5V / GND</td><td class='mono'>5V / GND</td><td>від логічного 5 V, <b>не</b> від моторного пака</td></tr>
 <tr><td>— кнопка BOOT</td><td>на платі</td><td class='mono'>0</td><td>утримати при старті → REPL</td></tr>
-<tr><td>— вільні</td><td></td><td class='mono'>6, 14, 16, 21, 39, 40, 47</td><td>на майбутнє</td></tr>
+<tr><td>— вільні</td><td></td><td class='mono'>14, 21, 39, 40, 47</td><td>на майбутнє</td></tr>
 <tr><td>— НЕ використовувати</td><td></td><td class='mono'>26–37, 19/20, 43/44, 3, 45, 46, 38, 48</td><td>пам'ять, USB, UART, старт, RGB‑LED</td></tr>
 </tbody></table></div>
 <footer>Схема згенерована з розводки в <code>src/config.py</code> і README. Ctrl+P — друк або PDF.</footer>
