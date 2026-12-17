@@ -632,6 +632,12 @@ def _print_reset_cause():
 def main():
     cause = _print_reset_cause()
     display.start(_follower)
+    if config.ENABLE_DISTANCE:
+        try:
+            distance.start_monitor(skip=lambda: bool(_follower and _follower.active),
+                                   on_reading=web_server.set_distance)
+        except Exception as e:
+            print("[DIST] monitor not started:", e)
     try:
         import led
         led.start()          # on-board RGB LED pulses while he talks

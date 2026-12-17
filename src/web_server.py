@@ -228,6 +228,12 @@ class WebServer:
             if path == "/" or path == "/index.html":
                 self._serve_file(conn, _HTML_PATH, "text/html; charset=utf-8")
 
+            elif path == "/manifest.json":   # "add to home screen" opens full screen
+                self._serve_file(conn, "/static/manifest.json", "application/manifest+json")
+
+            elif path == "/icon.svg":
+                self._serve_file(conn, "/static/icon.svg", "image/svg+xml")
+
             elif path.startswith("/wifi"):
                 self._wifi(conn, path, body)
 
@@ -319,6 +325,26 @@ class WebServer:
                     if d == "left":     self._servos.neck.write(c + t)
                     elif d == "right":  self._servos.neck.write(c - t)
                     elif d == "center": self._servos.neck.write(c)
+                self._json(conn, {"ok": True})
+
+            elif path.startswith("/drive"):
+                # round joystick: x = turn, y = speed, -100..100, repeated ~10x/s
+                try:
+                    x = int(self._param(path, "x") or 0)
+                    y = int(self._param(path, "y") or 0)
+                except ValueError:
+                    x = y = 0
+                _last_manual[0] = utime.ticks_ms()
+                if _status == S_BLOCKED and y > 0:
+                    y = 0                   # obstacle ahead: turning and reversing only
+                if self._motors:
+                    if x == 0 and y == 0:
+                        self._motors.stop()
+                        _driving[0] = None
+                    else:
+                        r, l = self._motors.mix(x, y)
+                        # both tracks forward = the obstacle guard watches it
+                        _driving[0] = "forward" if (r > 0 and l > 0) else "joy"
                 self._json(conn, {"ok": True})
 
             elif path.startswith("/motor"):

@@ -4,6 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>WALL-E</title>
+<!-- "Add to home screen" opens the page as a full-screen app, without the browser bar -->
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon.svg">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0d0c0b">
 <style>
 /* Palette is oklch per the design, with hex fallbacks first so older phone
    browsers (pre-Chrome 111 / Safari 16.2) still get a sane dark theme. */
@@ -62,6 +70,12 @@ body {
 .dist { margin-left: auto; font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; color: var(--dim);
   white-space: nowrap; }
 .dist.near { color: var(--err); font-weight: 700; }
+.fsbtn { width: 38px; height: 34px; flex-shrink: 0; border-radius: 9px; border: 1px solid var(--line);
+  background: var(--panel); color: var(--text); font-size: 18px; cursor: pointer; }
+.dist + .fsbtn { margin-left: 4px; }
+.status + .dist:empty + .fsbtn { margin-left: auto; }
+/* in full screen there is no browser bar: keep clear of the notch / camera cut-out */
+.app { padding-top: max(10px, env(safe-area-inset-top)); }
 
 /* video: small on a phone so the controls stay under the thumbs */
 .stage { display: flex; flex-direction: column; gap: 6px; align-items: center; min-width: 0; }
@@ -112,12 +126,34 @@ body {
 #head-left .icon, #head-right .icon { font-size: 26px; }
 
 /* right thumb: d-pad + menu */
-.drive { display: flex; flex-direction: column; gap: 8px; align-items: stretch; justify-content: flex-end; }
-#dpad {
-  display: grid; gap: 8px; justify-content: center;
-  grid-template-columns: repeat(3, var(--key)); grid-template-rows: repeat(3, var(--key));
-  --key: clamp(56px, 17vw, 84px);
+.drive { display: flex; flex-direction: column; gap: 8px; align-items: stretch; justify-content: flex-end;
+  --key: clamp(56px, 17vw, 84px); }
+#dpad { --key: clamp(56px, 17vw, 84px); }
+.joy {
+  --size: calc(var(--key, 72px) * 3 + 16px);
+  position: relative; width: var(--size); height: var(--size); border-radius: 50%;
+  /* bottom of the pad (config MOTOR_MIX_*): grey = standstill (45..60° below horizontal),
+     red = reverse (more than 60° below) */
+  background: conic-gradient(from 135deg, rgba(255,255,255,0.06) 0 15deg, rgba(255, 107, 87, 0.18) 15deg 75deg,
+                             rgba(255,255,255,0.06) 75deg 90deg, transparent 90deg 360deg),
+              radial-gradient(circle, var(--panel) 0 55%, var(--bg) 100%);
+  border: 1px solid var(--line); margin: 0 auto;
+  touch-action: none; -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; cursor: grab;
 }
+.joy::before { content: ""; position: absolute; inset: 30%; border-radius: 50%; border: 1px dashed var(--line); }
+.joy.on { border-color: var(--accent); }
+.joy-knob {
+  position: absolute; left: 50%; top: 50%; width: 38%; height: 38%; border-radius: 50%;
+  transform: translate(-50%, -50%); background: var(--accent-soft); border: 2px solid var(--accent);
+  box-shadow: 0 2px 10px rgba(0,0,0,0.5); pointer-events: none;
+}
+.joy:not(.on) .joy-knob { transition: transform .15s ease-out; }
+.joy-mark { position: absolute; color: var(--dim); font-size: 12px; pointer-events: none; }
+.joy-mark.up { top: 6px; left: 50%; transform: translateX(-50%); }
+.joy-mark.down { bottom: 6px; left: 50%; transform: translateX(-50%); }
+.joy-mark.left { left: 8px; top: 50%; transform: translateY(-50%); }
+.joy-mark.right { right: 8px; top: 50%; transform: translateY(-50%); }
 .mv {
   border-radius: 16px; border: 1px solid var(--line);
   background: var(--panel); color: var(--text); font-size: 28px;
@@ -189,7 +225,7 @@ select.wf-in option { background: var(--panel); color: var(--text); }
   }
   .aux { width: clamp(130px, 22vw, 190px); justify-content: center; }
   .drive { justify-content: center; }
-  #dpad { --key: clamp(50px, 21vh, 84px); }
+  .drive { --key: clamp(46px, 21vh, 84px); }
   .camwrap { width: min(100%, calc((100vh - 70px) * 4 / 3)); }
   .top .name { display: none; }
 }
@@ -210,7 +246,7 @@ select.wf-in option { background: var(--panel); color: var(--text); }
   .stage { justify-content: center; }
   .camwrap { width: min(100%, calc((100vh - 140px) * 4 / 3)); }
   .drive { justify-content: center; }
-  #dpad { --key: 84px; }
+  .drive { --key: 84px; }
   .aux { justify-content: flex-start; }
   .keyhint { display: block; text-align: center; }
   .top .name { font-size: 20px; }
@@ -239,6 +275,7 @@ select.wf-in option { background: var(--panel); color: var(--text); }
     <span class="name">WALL-E</span>
     <span class="status"><span id="dot" class="dot"></span><span id="status-text">Підключення…</span></span>
     <span id="dist" class="dist"></span>
+    <button class="fsbtn hidden" id="fs-btn" onclick="toggleFullscreen()" aria-label="На весь екран">⛶</button>
   </header>
 
   <!-- camera ESP32-CAM: the picture comes straight from the camera board -->
@@ -265,19 +302,14 @@ select.wf-in option { background: var(--panel); color: var(--text); }
 
   <!-- right thumb -->
   <section class="drive">
-    <div id="dpad">
-      <div></div>
-      <button class="mv hold" data-dir="forward"  aria-label="Вперед">↑</button>
-      <div></div>
-      <button class="mv hold" data-dir="left"     aria-label="Ліворуч">←</button>
-      <button class="mv stop" id="mv-stop"        aria-label="Стоп" onclick="drive(this,'stop')">■</button>
-      <button class="mv hold" data-dir="right"    aria-label="Праворуч">→</button>
-      <div></div>
-      <button class="mv hold" data-dir="backward" aria-label="Назад">↓</button>
-      <div></div>
+    <!-- round joystick: drag the knob; up = speed, sideways = turn; let go = stop -->
+    <div id="joy" class="joy" role="application" aria-label="Джойстик руху: тягни, відпусти — стоп">
+      <span class="joy-mark up">▲</span><span class="joy-mark down">▼</span>
+      <span class="joy-mark left">◀</span><span class="joy-mark right">▶</span>
+      <div class="joy-knob" id="joy-knob"></div>
     </div>
     <button class="btn" id="menu-btn" onclick="openMenu()"><span class="icon">☰</span><span>Меню</span></button>
-    <div class="vh-note keyhint">Клавіші: ↑↓←→ або WASD — їхати, пробіл — стоп, Q / E — голова</div>
+    <div class="vh-note keyhint">Тягни коло мишкою. Клавіші: ↑↓←→ або WASD — їхати, пробіл — стоп, Q / E — голова</div>
   </section>
 
   <div class="scrim" onclick="closeMenu()"></div>
@@ -615,6 +647,63 @@ function drive(btn, action) {
            function() { head('right'); }, function() { head('center'); });
 })();
 
+// ── joystick ───────────────────────────────────────────────────────────────
+// Finger position -> x (turn) and y (speed), -100..100. Sent about 10 times a
+// second while held (the robot stops by itself if they stop coming); one
+// request at a time, so a slow Wi-Fi never queues stale positions. Let go = stop.
+(function() {
+  var joy = document.getElementById('joy'), knob = document.getElementById('joy-knob');
+  if (!joy) return;
+  var held = null, x = 0, y = 0, busy = false, timer = null, lastSent = '';
+  function send() {
+    if (held === null || busy) return;
+    var q = 'x=' + x + '&y=' + y;
+    busy = true;
+    var r = new XMLHttpRequest();
+    r.open('GET', BASE + '/drive?' + q, true);
+    r.timeout = 1000;
+    r.onloadend = function() { busy = false; };
+    r.send();
+    lastSent = q;
+  }
+  function place(ev) {
+    var b = joy.getBoundingClientRect();
+    var rad = b.width / 2, dx = ev.clientX - (b.left + rad), dy = ev.clientY - (b.top + rad);
+    var lim = rad * 0.72, d = Math.sqrt(dx * dx + dy * dy);
+    if (d > lim) { dx = dx * lim / d; dy = dy * lim / d; }
+    knob.style.transform = 'translate(calc(-50% + ' + dx + 'px), calc(-50% + ' + dy + 'px))';
+    x = Math.round(dx / lim * 100);
+    y = Math.round(-dy / lim * 100);
+  }
+  function release(ev) {
+    if (held === null || (ev && ev.pointerId !== undefined && ev.pointerId !== held)) return;
+    try { joy.releasePointerCapture(held); } catch (e) {}
+    held = null; x = y = 0;
+    clearInterval(timer); timer = null;
+    joy.classList.remove('on');
+    knob.style.transform = 'translate(-50%, -50%)';
+    sendStop(3);
+  }
+  joy.addEventListener('pointerdown', function(ev) {
+    ev.preventDefault();
+    if (held !== null) return;
+    held = ev.pointerId;
+    try { joy.setPointerCapture(ev.pointerId); } catch (e) {}
+    joy.classList.add('on');
+    place(ev); send();
+    timer = setInterval(send, 100);
+  });
+  joy.addEventListener('pointermove', function(ev) {
+    if (held === null || ev.pointerId !== held) return;
+    place(ev);
+  });
+  joy.addEventListener('pointerup', release);
+  joy.addEventListener('pointercancel', release);
+  joy.addEventListener('lostpointercapture', release);
+  joy.addEventListener('contextmenu', function(ev) { ev.preventDefault(); });
+  _releasers.push(function() { release(null); });
+})();
+
 // ── dance ────────────────────────────────────────────────────────────────────
 var _danceAudio = document.getElementById('dance-audio');
 var _dancing = false;
@@ -653,6 +742,28 @@ function playTale(btn) {
   var sel = document.getElementById('tale-sel');
   pick(btn, '/tale?key=' + sel.value, sel.options[sel.selectedIndex].text);
 }
+
+// ── full screen ────────────────────────────────────────────────────────────
+// Android Chrome hides its bar on request; iPhone Safari cannot (no button
+// there — use Share → "На початковий екран" instead, the manifest makes it full screen).
+function _fsEl() { return document.fullscreenElement || document.webkitFullscreenElement; }
+function toggleFullscreen() {
+  var d = document.documentElement;
+  if (_fsEl()) {
+    (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  } else {
+    var go = d.requestFullscreen || d.webkitRequestFullscreen;
+    var p = go && go.call(d, { navigationUI: 'hide' });
+    if (p && p.catch) p.catch(function() {});
+  }
+}
+(function() {
+  var d = document.documentElement;
+  var standalone = window.matchMedia && (matchMedia('(display-mode: fullscreen)').matches ||
+                   matchMedia('(display-mode: standalone)').matches);
+  if ((d.requestFullscreen || d.webkitRequestFullscreen) && !standalone)
+    document.getElementById('fs-btn').classList.remove('hidden');
+})();
 
 // ── menu ───────────────────────────────────────────────────────────────────
 // A sheet on phones (opened by ☰), always shown on a computer screen.
@@ -754,8 +865,22 @@ document.getElementById('say-text').addEventListener('keydown', function(e) {
 // through the robot. It takes one viewer at a time, so the <img> is removed
 // (not just hidden) when the video is off — that closes the stream.
 var _cam = null, _camOn = false, _light = false;
+// stall detection: a stream that dies (camera rebooted on a power dip, Wi-Fi
+// hiccup) leaves the last frame on screen with no error event
+var _camBoots = null, _camIdle = 0, _camSince = 0, _camWaiting = false;
+// Removing an <img> does not always close its MJPEG connection; the camera
+// serves one viewer, so a dead one left open blocks the next. Cut it first.
+function _camKill() {
+  var imgs = document.getElementById('camview').getElementsByTagName('img');
+  for (var i = 0; i < imgs.length; i++) {
+    imgs[i].onerror = null;
+    imgs[i].removeAttribute('src');
+    imgs[i].src = 'data:,';
+  }
+}
 function _camNote(text) {
   var v = document.getElementById('camview');
+  _camKill();
   v.innerHTML = '<span class="vh-note" id="cam-note"></span>';
   document.getElementById('cam-note').textContent = text;
 }
@@ -763,15 +888,37 @@ function _camShow() {
   var v = document.getElementById('camview');
   if (!_cam || !_cam.stream) { _camNote(_camWait()); return; }
   if (!_camOn) { _camNote('Відео вимкнено'); return; }
+  if (_camWaiting) return;              // toggleCam opens it once the camera is on
   var img = v.querySelector('img');
   if (img && img.getAttribute('data-src') === _cam.stream) return;
+  _camOpen();
+}
+function _camOpen() {
+  var v = document.getElementById('camview');
+  _camKill();
   v.innerHTML = '';
-  img = document.createElement('img');
+  var img = document.createElement('img');
   img.alt = 'Камера WALL-E';
   img.setAttribute('data-src', _cam.stream);
-  img.onerror = function() { _camNote('Немає відео: можливо, його вже дивиться інший браузер'); };
-  img.src = _cam.stream;
+  img.onerror = function() {
+    _camNote('Немає відео: перепідключаюсь…');
+    setTimeout(function() { if (_camOn && _cam && _cam.stream) _camOpen(); }, 3000);
+  };
+  // a fresh query string, so the browser really opens a new connection
+  img.src = _cam.stream + '?t=' + Date.now();
   v.appendChild(img);
+  _camSince = Date.now(); _camIdle = 0;
+}
+// Called on every /status poll while the video is on: reconnect when the camera
+// restarted, or when it says nobody is watching although this page should be.
+function _camWatch(c) {
+  var img = document.getElementById('camview').querySelector('img');
+  var restarted = _camBoots !== null && c.boots !== undefined && c.boots !== _camBoots;
+  if (c.boots !== undefined) _camBoots = c.boots;
+  if (!_camOn || !img || !c.stream) return;
+  if (restarted) { log('Камера перезапустилась — перепідключаю відео'); _camOpen(); return; }
+  _camIdle = c.live === false ? _camIdle + 1 : 0;
+  if (_camIdle >= 2 && Date.now() - _camSince > 6000) { log('Відео зависло — перепідключаю'); _camOpen(); }
 }
 function _camWait() {
   if (!_cam || !_cam.seen) return 'Камера не відповідає';
@@ -783,8 +930,22 @@ function toggleCam() {
   _camOn = !_camOn;
   document.getElementById('cam-btn').classList.toggle('active', _camOn);
   document.getElementById('cam-label').textContent = _camOn ? 'Вимкнути' : 'Відео';
-  req('/cam?on=' + (_camOn ? 1 : 0), null);
-  _camShow();
+  if (!_camOn) { req('/cam?on=0', null); _camShow(); return; }
+  // Open the video only after the robot passed CAM ON to the camera: asked at
+  // once, the camera was still off, answered 503 and the picture never came.
+  _camNote('Вмикаю камеру…');
+  _camWaiting = true;
+  var x = new XMLHttpRequest();
+  x.open('GET', BASE + '/cam?on=1', true);
+  x.timeout = 3000;
+  x.onloadend = function() {
+    setTimeout(function() {
+      _camWaiting = false;
+      if (!_camOn) return;
+      if (_cam && _cam.stream) _camOpen(); else _camShow();
+    }, 500);
+  };
+  x.send();
 }
 function toggleLight() {
   _light = !_light;
@@ -796,6 +957,7 @@ function _camUpdate(c) {
   document.getElementById('cambox').classList.remove('hidden');
   _cam = c;
   _camShow();
+  _camWatch(c);
 }
 
 function _poll() {

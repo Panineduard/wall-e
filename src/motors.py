@@ -46,6 +46,16 @@ class Track:
         self.duty = 0
 
 
+def _mix_target(v):
+    """Joystick share -100..100 -> signed duty; tiny values are dead zone."""
+    if -8 < v < 8:
+        return 0                    # inner track near the 90° mark: stand still
+    lo = getattr(config, "MOTOR_MIX_MIN_DUTY", config.MOTOR_MIN_DUTY)
+    hi = config.MOTOR_SPEED_FULL
+    d = lo + (hi - lo) * (abs(v) - 8) // 92
+    return d if v > 0 else -d
+
+
 class Motors:
     def __init__(self):
         self.right = Track(config.MOTOR_R_IN1, config.MOTOR_R_IN2)
@@ -56,9 +66,13 @@ class Motors:
         # sees it changed and quits instead of driving the tracks again
         self._gen = 0
         self._lock = _thread.allocate_lock()
+        # web joystick: last mix() call and whether the watchdog is armed
+        self._mix_t = 0
+        self._mix_on = False
+        self._mix_dog = False
 
     # ── core drive ───────────────────────────────────────────────────────────
-    def drive(self, rd, rf, ld, lf, ramp_ms=None, steps=None):
+    def drive(self, rd, rf, ld, lf, ramp_ms=None, steps=None, gen=None):
         """Ease both tracks to their target duties. Returns ms consumed.
 
         Stepping straight to a duty pulls the entire current swing in one go;
@@ -73,7 +87,12 @@ class Motors:
         ms    = config.MOTOR_RAMP_MS if ramp_ms is None else ramp_ms
         steps = steps or config.MOTOR_RAMP_STEPS
         used  = 0
-        gen   = self._gen
+        # gen comes from the caller when the ramp runs in a thread: taken at the
+        # button press, so a Stop that lands before the thread starts still wins
+        if gen is None:
+            gen = self._gen
+        elif gen != self._gen:
+            return 0
 
         # direction flip while moving — ramp down before changing direction
         flip_r = self.right.duty and rf != self.right.fwd
@@ -174,17 +193,89 @@ class Motors:
             return self.drive(rd, rf, ld, lf, ramp_ms, steps)
         # wait=False (web buttons): ramp in the background, so the web thread is
         # free at once and a Stop arriving mid-ramp is handled immediately
+        gen = self._gen
         try:
-            _thread.start_new_thread(self.drive, (rd, rf, ld, lf, ramp_ms, steps))
+            _thread.start_new_thread(self.drive, (rd, rf, ld, lf, ramp_ms, steps, gen))
         except Exception:
-            return self.drive(rd, rf, ld, lf, ramp_ms, steps)   # no thread left: block
+            return self.drive(rd, rf, ld, lf, ramp_ms, steps, gen)   # no thread left: block
         return 0
 
     def stop(self):
         with self._lock:
             self._gen += 1
+            self._mix_on = False
             self.right.stop()
             self.left.stop()
+
+    # ── web joystick ─────────────────────────────────────────────────────────
+    def mix(self, x, y):
+        """Drive from the web joystick: x = turn, y = speed, both -100..100.
+
+        Steering like a car, not a spin: the knob's distance from the centre is
+        the speed, its angle from straight ahead bends the path. The outer track
+        runs at that speed, the inner one slows linearly with the angle and
+        stops at 90° (knob fully sideways): the robot swings round the standing
+        track. x > 0 makes the right track the outer one, as turn_right() does.
+        Spinning on the spot stays on the keyboard / voice. The page repeats the call
+        about 10 times a second while the finger is down; every call moves each
+        track toward its target by at most the elapsed time's share of
+        MOTOR_MIX_RAMP_MS (0 -> full), so it eases without blocking. If the
+        calls stop for MOTOR_MIX_TIMEOUT_MS the watchdog stops the tracks.
+        """
+        import math
+        x = max(-100, min(100, int(x)))
+        y = max(-100, min(100, int(y)))
+        speed = min(100, int(math.sqrt(x * x + y * y)))
+        # Lower half, by angle below horizontal - no sudden flips anywhere:
+        #   0..FADE      forward swing that slows down to a stop as the knob drops
+        #   FADE..REV    neutral: standing still
+        #   REV..90      reverse, easing in from 0 at REV to full REV_FULL..90
+        if y < 0:
+            below = math.degrees(math.atan2(-y, abs(x)))
+            fade = getattr(config, "MOTOR_MIX_FADE_DEG", 45)
+            rev = getattr(config, "MOTOR_MIX_REVERSE_DEG", 60)
+            full = getattr(config, "MOTOR_MIX_REVERSE_FULL_DEG", 80)
+            if below < fade:
+                speed = int(speed * (1 - below / fade))
+                y = 0                                            # forward swing
+            elif below < rev:
+                speed = 0
+            else:
+                speed = -int(speed * min(1, (below - rev) / max(1, full - rev)))
+        ang = math.degrees(math.atan2(abs(x), abs(y))) if (x or y) else 0   # 0 ahead .. 90 sideways
+        inner = int(speed * (1 - ang / 90))
+        r, l = (speed, inner) if x > 0 else (inner, speed)
+        now = utime.ticks_ms()
+        dt = utime.ticks_diff(now, self._mix_t) if self._mix_on else 100
+        self._mix_t = now
+        dt = max(20, min(200, dt))
+        step = 1023 * dt // getattr(config, "MOTOR_MIX_RAMP_MS", 500)
+        with self._lock:
+            self._mix_on = True
+            for tr, v in ((self.right, r), (self.left, l)):
+                tr_set = _mix_target(v)
+                cur = tr.duty if tr.fwd else -tr.duty
+                nv = min(tr_set, cur + step) if tr_set > cur else max(tr_set, cur - step)
+                floor = getattr(config, "MOTOR_MIX_MIN_DUTY", config.MOTOR_MIN_DUTY)
+                if nv and abs(nv) < floor:
+                    # below the floor a track only buzzes: start from it, or cut to 0
+                    nv = 0 if abs(tr_set) < floor else (floor if tr_set > 0 else -floor)
+                if nv:
+                    tr.set(abs(nv), nv > 0)
+                else:
+                    tr.stop()
+        if not self._mix_dog:
+            self._mix_dog = True
+            _thread.start_new_thread(self._mix_watchdog, ())
+        return r, l
+
+    def _mix_watchdog(self):
+        limit = getattr(config, "MOTOR_MIX_TIMEOUT_MS", 400)
+        while True:
+            utime.sleep_ms(100)
+            if self._mix_on and utime.ticks_diff(utime.ticks_ms(), self._mix_t) > limit:
+                print("[MOT] joystick silent: stop")
+                self.stop()
 
     # ── dance ────────────────────────────────────────────────────────────────
     def _dance_loop(self, stop_flag):
