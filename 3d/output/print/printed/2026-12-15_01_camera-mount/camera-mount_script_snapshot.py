@@ -1,0 +1,278 @@
+# camera-mount: flat platform that an AI-Thinker ESP32-CAM snaps into (camera face down),
+# lens pokes into a hole through the platform; the flat back (z=0) is taped/glued to the inside
+# of the upper front partition. Board mounted vertically in the robot (40 mm side vertical).
+#
+# Coordinates (print orientation = use orientation, glue face on the bed):
+#   z=0 glue/front face, +z towards the board back (headers, wires).
+#   X along the 40 mm board side, Y along the 27 mm side, origin = board/pocket centre.
+#   +X = the "5V / 3V3 IO16" short edge (lens end), -X = flash-LED / "ESP32-CAM" end.
+# Print: flat, glue face on the bed, no supports (hook lips overhang 0.6 mm only).
+#
+# Run: "/c/Program Files/FreeCAD 1.1/bin/freecadcmd.exe" camera-mount.py   (env STAGE=1..5, default 5 = all)
+import os, sys, math, Part, Mesh, MeshPart, FreeCAD as App
+from FreeCAD import Vector as V
+
+OUT = r"D:/3d-models/freecad-intro/wall-e/output/camera-mount/"
+STG = OUT + "stages/"
+
+# ---- board (ESP32-CAM) -------------------------------------------------------------
+PCB_L, PCB_W = 40.5, 27.2     # measured 40 x 27, nominal per spec
+PCB_T = 1.6                   # measured ~1.6
+SNAP_CL = 0.3                 # total sliding/snap clearance (spec)
+LENS_D = 7.0                  # measured barrel diameter
+LENS_FROM_EDGE = 9.0          # measured: lens centre from the +X (5V/3V3) short edge  [photo suggests ~10, confirm]
+LENS_H = 6.0                  # measured: lens tip height above the PCB camera face
+CAM_BASE = 8.5                # assumed: square camera holder around the lens barrel
+SD_H = 3.0                    # assumed: microSD can height on the camera face (tallest part besides camera)
+
+# ---- platform ----------------------------------------------------------------------
+PL = PCB_L + SNAP_CL          # pocket length 40.8
+PW = PCB_W + SNAP_CL          # pocket width 27.5
+BASE_T = 2.2                  # plate thickness (glue face)
+STANDOFF = 4.0                # plate top -> PCB camera face (BASE_T+STANDOFF = 6.2 -> lens tip 0.2 mm behind front)
+FLANGE = 6.0                  # tape margin around the pocket
+CORNER_R = 4.0
+OUT_L, OUT_W = PL + 2 * FLANGE, PW + 2 * FLANGE   # 52.8 x 39.5
+
+LEDGE_W = 1.0                 # PCB rest ledge width along the short edges (SD can is ~1.4 mm in from +X edge)
+CORNER_LEDGE = 3.0            # ledge also runs 3 mm along the long edges at each corner (pins start 3.3 mm in)
+
+GUIDE_T = 1.6                 # low side guides along the long edges (outside the board, top = PCB back face)
+
+HOOK_T = 1.2                  # cantilever arm thickness (flexes in X)
+HOOK_W = 5.0                  # arm width (along Y)
+HOOK_INSET = 1.0              # arm side starts 1 mm in from the long pocket edge (free of the side guide)
+HOOK_O = 0.6                  # hook overhang over the PCB back face
+HOOK_PLAY = 0.3               # hook underside above the PCB back face (spec: PCB_T + 0.3)
+HOOK_LIP_H = 0.8              # flat part of the lip above the catch face
+HOOK_LEAD = 1.2               # 45 deg-ish lead-in chamfer height
+TRENCH_D = 1.0                # trench round the arm root -> longer free arm
+TRENCH_GAP = 0.8
+
+RELIEF = CAM_BASE + 1.5       # square relief in plate top around the lens (camera holder base)
+RELIEF_D = 1.2
+LENS_HOLE = 8.0               # lens Ø7 + clearance
+FRONT_CHAMFER = 0.6           # front-face chamfer of the lens hole (radial = height)
+
+LENS_X = PCB_L / 2 - LENS_FROM_EDGE   # 11.25
+PCB_Z = BASE_T + STANDOFF             # camera face of the PCB
+BACK_Z = PCB_Z + PCB_T                # header face of the PCB
+HOOK_Z = BACK_Z + HOOK_PLAY           # hook catch (underside) height
+
+STAGES = ["outline", "shell", "mounts", "openings", "verify"]
+
+
+def rbox(l, w, h, r, cx=0, cy=0, z=0):
+    b = Part.makeBox(l, w, h, V(cx - l / 2, cy - w / 2, z))
+    edges = [e for e in b.Edges if abs(e.Vertexes[0].Point.x - e.Vertexes[1].Point.x) < 1e-6
+             and abs(e.Vertexes[0].Point.y - e.Vertexes[1].Point.y) < 1e-6]
+    return b.makeFillet(r, edges)
+
+
+def hook(sx, sy):
+    """Cantilever on the short edge sx (+1/-1), corner sy (+1/-1). Profile drawn in XZ, extruded along Y."""
+    xe = sx * PL / 2                      # pocket end face
+    z0 = BASE_T - TRENCH_D                # arm root (bottom of the trench)
+    zt = HOOK_Z + HOOK_LIP_H + HOOK_LEAD  # arm top
+    # local u = outward distance from the pocket face (u<0 = over the pocket)
+    pts = [(0, z0), (HOOK_T, z0), (HOOK_T, zt), (0, zt),
+           (-HOOK_O, HOOK_Z + HOOK_LIP_H), (-HOOK_O, HOOK_Z), (0, HOOK_Z), (0, z0)]
+    # lead-in: from top inner corner down to the overhang at 45-ish deg (0.6 out over 1.2 high)
+    w = Part.makePolygon([V(xe + sx * u, 0, z) for u, z in pts])
+    y1 = sy * (PW / 2 - HOOK_INSET)
+    y0 = y1 - sy * HOOK_W
+    sol = Part.Face(w).extrude(V(0, y1 - y0, 0))
+    sol.translate(V(0, y0, 0))
+    return sol
+
+
+def trench(sx, sy):
+    y1 = sy * (PW / 2 - HOOK_INSET)
+    yc = y1 - sy * HOOK_W / 2
+    xc = sx * (PL / 2 + HOOK_T / 2)
+    return Part.makeBox(HOOK_T + 2 * TRENCH_GAP, HOOK_W + 2 * TRENCH_GAP, TRENCH_D + 1,
+                        V(xc - (HOOK_T + 2 * TRENCH_GAP) / 2, yc - (HOOK_W + 2 * TRENCH_GAP) / 2, BASE_T - TRENCH_D))
+
+
+def build(stage):
+    n = STAGES.index(stage) + 1
+    s = rbox(OUT_L, OUT_W, BASE_T, CORNER_R)                                   # 1 outline
+    if n >= 2:                                                                 # 2 shell: ledges + side guides
+        # ledges must not touch the hook arms/trenches (else the arms cannot flex)
+        ymid = PW / 2 - HOOK_INSET - HOOK_W - TRENCH_GAP - 0.5      # middle short-edge ledge half-width
+        xin = PL / 2 - TRENCH_GAP - 0.3                             # corner ledges stop before the trench
+        for sx in (1, -1):
+            x = sx * (PL / 2 - LEDGE_W / 2)
+            s = s.fuse(Part.makeBox(LEDGE_W, 2 * ymid, STANDOFF, V(x - LEDGE_W / 2, -ymid, BASE_T)))
+            for sy in (1, -1):
+                x0, x1 = PL / 2 - CORNER_LEDGE - 0.3, xin
+                xa = min(sx * x0, sx * x1)
+                yc = sy * (PW / 2 - LEDGE_W / 2)
+                s = s.fuse(Part.makeBox(x1 - x0, LEDGE_W, STANDOFF, V(xa, yc - LEDGE_W / 2, BASE_T)))
+        for sy in (1, -1):
+            y = sy * (PW / 2 + GUIDE_T / 2)
+            s = s.fuse(Part.makeBox(PL, GUIDE_T, BACK_Z - BASE_T, V(-PL / 2, y - GUIDE_T / 2, BASE_T)))
+    if n >= 3:                                                                 # 3 mounts: snap hooks
+        for sx in (1, -1):
+            for sy in (1, -1):
+                s = s.cut(trench(sx, sy))
+                s = s.fuse(hook(sx, sy))
+    if n >= 4:                                                                 # 4 openings
+        s = s.cut(Part.makeBox(RELIEF, RELIEF, 20, V(LENS_X - RELIEF / 2, -RELIEF / 2, BASE_T - RELIEF_D)))
+        s = s.cut(Part.makeCylinder(LENS_HOLE / 2, 20, V(LENS_X, 0, -1)))
+        s = s.cut(Part.makeCone(LENS_HOLE / 2 + FRONT_CHAMFER + 0.5, LENS_HOLE / 2, FRONT_CHAMFER + 0.5,
+                                V(LENS_X, 0, -0.5)))
+    s = s.removeSplitter()
+    assert s.isValid(), "invalid shape"
+    assert len(s.Solids) == 1, "solids=%d" % len(s.Solids)
+    return s
+
+
+def board_dummy():
+    pcb = Part.makeBox(PCB_L, PCB_W, PCB_T, V(-PCB_L / 2, -PCB_W / 2, PCB_Z))
+    lens = Part.makeCylinder(LENS_D / 2, LENS_H, V(LENS_X, 0, PCB_Z - LENS_H))
+    cam = Part.makeBox(CAM_BASE, CAM_BASE, LENS_H * 0.74,
+                       V(LENS_X - CAM_BASE / 2, -CAM_BASE / 2, PCB_Z - LENS_H * 0.74))
+    sd = Part.makeBox(14, 14, SD_H, V(PCB_L / 2 - 1.4 - 14, -7, PCB_Z - SD_H))
+    hdr = [Part.makeBox(20.3, 2.5, 8.5, V(PCB_L / 2 - 3.3 - 20.3, sy * (PCB_W / 2 - 2.07) - 1.25, BACK_Z))
+           for sy in (1, -1)]
+    return pcb, Part.makeCompound([lens, cam, sd] + hdr)
+
+
+# ---- crude PNG render: shaded SVG of mesh facets (iso view) + headless Edge ----------
+def render_png(shapes_colors, png, title):
+    import subprocess
+    az, el = math.radians(-35), math.radians(32)
+    def proj(p):
+        x1 = p.x * math.cos(az) - p.y * math.sin(az)
+        y1 = p.x * math.sin(az) + p.y * math.cos(az)
+        return x1, -(p.z * math.cos(el) + y1 * math.sin(el)), -y1 * math.cos(el) + p.z * math.sin(el)
+    view = V(math.sin(az) * 0, 0, 0)
+    tris = []
+    for shp, col in shapes_colors:
+        m = MeshPart.meshFromShape(Shape=shp, LinearDeflection=0.1, AngularDeflection=0.3)
+        for f in m.Facets:
+            P = [V(*p) for p in f.Points]
+            nrm = (P[1] - P[0]).cross(P[2] - P[0])
+            if nrm.Length < 1e-9:
+                continue
+            nrm.normalize()
+            q = [proj(p) for p in P]
+            # facing test in screen space
+            a = (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[0][0])
+            if a >= 0:
+                continue
+            light = V(-0.4, -0.6, 0.7); light.normalize()
+            k = 0.35 + 0.65 * max(0, nrm.dot(light))
+            depth = sum(t[2] for t in q) / 3
+            tris.append((depth, q, tuple(int(c * k) for c in col)))
+    tris.sort(key=lambda t: t[0])
+    xs = [p[0] for t in tris for p in t[1]]; ys = [p[1] for t in tris for p in t[1]]
+    sc = 760 / max(max(xs) - min(xs), max(ys) - min(ys))
+    ox, oy = min(xs), min(ys)
+    W = int((max(xs) - ox) * sc) + 40; H = int((max(ys) - oy) * sc) + 70
+    out = ['<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d"><rect width="100%%" height="100%%" fill="#f4f4f4"/>' % (W, H),
+           '<text x="10" y="22" font-family="Arial" font-size="16">%s</text>' % title]
+    for _, q, c in tris:
+        pts = " ".join("%.1f,%.1f" % ((p[0] - ox) * sc + 20, (p[1] - oy) * sc + 50) for p in q)
+        out.append('<polygon points="%s" fill="rgb%s" stroke="rgb%s" stroke-width="0.4"/>' % (pts, str(c), str(c)))
+    out.append("</svg>")
+    svg = png[:-4] + ".svg"
+    open(svg, "w").write("\n".join(out))
+    edge = r"C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
+    if os.path.exists(edge):
+        subprocess.run([edge, "--headless", "--disable-gpu", "--screenshot=" + png.replace("/", "\\"),
+                        "--window-size=%d,%d" % (W, H), "file:///" + svg], timeout=60,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def save(shape, stage, with_board=False):
+    n = STAGES.index(stage) + 1
+    os.makedirs(STG, exist_ok=True)
+    doc = App.newDocument("camera_mount")
+    o = doc.addObject("Part::Feature", "camera_mount"); o.Shape = shape
+    objs = [o]
+    if with_board:
+        pcb, comps = board_dummy()
+        b = doc.addObject("Part::Feature", "esp32cam_pcb_dummy"); b.Shape = pcb
+        c = doc.addObject("Part::Feature", "esp32cam_parts_dummy"); c.Shape = comps
+        objs += [b, c]
+    doc.recompute()
+    for ob in doc.Objects:
+        ob.Visibility = True
+    base = STG + "%02d-%s" % (n, stage)
+    doc.saveAs(base + ".FCStd")
+    MeshPart.meshFromShape(Shape=shape, LinearDeflection=0.02, AngularDeflection=0.1).write(base + ".stl")
+    sc = [(shape, (90, 140, 200))]
+    if with_board:
+        sc += [(objs[1].Shape, (30, 120, 40)), (objs[2].Shape, (60, 60, 60))]
+    render_png(sc, base + ".png", "camera-mount stage %02d %s" % (n, stage))
+    if stage == "verify":
+        doc.saveAs(OUT + "camera-mount.FCStd")
+        Part.export([o], OUT + "camera-mount.step")
+        MeshPart.meshFromShape(Shape=shape, LinearDeflection=0.02, AngularDeflection=0.1).write(OUT + "camera-mount.stl")
+        try:
+            Mesh.export([o], OUT + "camera-mount.3mf")
+        except Exception as e:
+            print("3mf export failed:", e)
+    App.closeDocument(doc.Name)
+
+
+def verify():
+    """Reload the exported STL and check it against the spec."""
+    m = Mesh.Mesh(OUT + "camera-mount.stl")
+    sh = Part.Shape(); sh.makeShapeFromMesh(m.Topology, 0.05)
+    sol = Part.makeSolid(sh).removeSplitter()
+    bb = m.BoundBox
+    print("VERIFY stl bbox %.2f x %.2f x %.2f  zmin %.3f  vol %.1f  mesh solid %s  components %d  solid valid %s"
+          % (bb.XLength, bb.YLength, bb.ZLength, bb.ZMin, m.Volume, m.isSolid(), m.countComponents(), sol.isValid()))
+    def probe(x, y, z):
+        return sol.isInside(V(x, y, z), 0.01, True)
+    # lens hole: free at centre, free at radius 3.9, solid at 4.2 (z = 0.8, in the thin plate under the relief)
+    for r, exp in ((0, False), (3.9, False), (4.3, True)):
+        print("  lens hole r=%.1f at (LENS_X+r,0,0.8): solid=%s expect %s" % (r, probe(LENS_X + r, 0, 0.8), exp))
+    # hole centre vs pocket: find hole edges on the x axis at z=0.8
+    xs = [x / 50 for x in range(0, 1200)]
+    free = [x for x in xs if not probe(x, 0, 0.8)]
+    print("  hole x-span at y=0: %.2f .. %.2f -> centre %.2f (spec %.2f = %.2f from +X board edge)"
+          % (min(free), max(free), (min(free) + max(free)) / 2, LENS_X, PCB_L / 2 - (min(free) + max(free)) / 2))
+    ys = [y / 50 - 12 for y in range(0, 1200)]
+    fy = [y for y in ys if not probe(LENS_X, y, 0.8)]
+    print("  hole y-span: %.2f .. %.2f -> centre %.2f (spec 0 = 13.5 from long edge)" % (min(fy), max(fy), (min(fy) + max(fy)) / 2))
+    # pocket inner length between hook faces at z = BACK_Z - 0.5 (y in the hook band)
+    yh = PW / 2 - HOOK_INSET - HOOK_W / 2
+    xr = [x / 50 for x in range(800, 1300)]
+    hx = min(x for x in xr if probe(x, yh, BACK_Z - 0.5))
+    print("  hook inner face at x=%.2f (pocket half %.2f), board half %.2f -> clearance/side %.2f" % (hx, PL / 2, PCB_L / 2, hx - PCB_L / 2))
+    # hook catch: solid lip at HOOK_Z+0.1 over the board (x = PL/2-0.3), free under it at BACK_Z..HOOK_Z
+    print("  hook lip solid at z=%.2f x=%.2f: %s ; free at z=%.2f: %s" % (HOOK_Z + 0.1, PL / 2 - 0.3, probe(PL / 2 - 0.3, yh, HOOK_Z + 0.1),
+          BACK_Z - 0.05, not probe(PL / 2 - 0.3, yh, BACK_Z - 0.05)))
+    zs = [z / 100 for z in range(0, 1100)]
+    zl = [z for z in zs if probe(PL / 2 - 0.3, yh, z) and z > BASE_T + 1]
+    print("  lip z-range %.2f..%.2f ; PCB back face %.2f -> gap %.2f (spec PCB_T+0.3 = %.2f under hook from PCB face)"
+          % (min(zl), max(zl), BACK_Z, min(zl) - BACK_Z, min(zl) - PCB_Z))
+    # ledge top = PCB camera face
+    zt = max(z for z in zs if probe(PL / 2 - 0.5, 0, z))
+    print("  ledge top z=%.2f (PCB_Z %.2f); arm free (not fused to ledge) at x=PL/2-0.1,yh,z=5: solid=%s"
+          % (zt, PCB_Z, probe(PL / 2 - 0.1, yh, 5.0)))
+    # clash: board dummy vs part
+    pcb, comps = board_dummy()
+    for nm, s in (("pcb", pcb), ("components", comps)):
+        print("  clash %s vs mount: %.4f mm3" % (nm, s.common(sol).Volume))
+    # component gap to plate: camera base bottom vs relief floor, SD can vs plate top
+    print("  camera holder bottom z=%.2f vs relief floor z=%.2f ; SD can bottom z=%.2f vs plate top %.2f ; lens tip z=%.2f (front 0)"
+          % (PCB_Z - LENS_H * 0.74, BASE_T - RELIEF_D, PCB_Z - SD_H, BASE_T, PCB_Z - LENS_H))
+    eps = 1.5 * HOOK_T * HOOK_O / (HOOK_Z - (BASE_T - TRENCH_D)) ** 2
+    print("  hook arm free length %.2f, strain at full deflection %.2f %%" % (HOOK_Z - (BASE_T - TRENCH_D), eps * 100))
+
+
+if __name__ in ("__main__", "camera-mount"):
+    last = int(os.environ.get("STAGE", "5"))
+    for i, st in enumerate(STAGES[:last]):
+        shp = build(st)
+        save(shp, st, with_board=(st == "verify"))
+        bb = shp.BoundBox
+        print("RESULT stage %d %-8s bbox %.2f x %.2f x %.2f  vol %.1f" % (i + 1, st, bb.XLength, bb.YLength, bb.ZLength, shp.Volume))
+    print("LENS_X %.2f  PCB_Z %.2f  BACK_Z %.2f  HOOK_Z %.2f  lens tip z %.2f" % (LENS_X, PCB_Z, BACK_Z, HOOK_Z, PCB_Z - LENS_H))
+    if last >= 5:
+        verify()

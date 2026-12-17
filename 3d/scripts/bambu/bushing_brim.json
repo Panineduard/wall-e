@@ -1,0 +1,26 @@
+{
+ "process_base": "0.12mm Fine @BBL A1M",
+ "process_name": "0.12mm Bushing Brim @A1M",
+ "process": {
+  "layer_height": "0.12",
+  "initial_layer_print_height": "0.2",
+  "wall_loops": "4",
+  "top_shell_layers": "8",
+  "bottom_shell_layers": "8",
+  "sparse_infill_density": "100%",
+  "sparse_infill_pattern": "zig-zag",
+  "outer_wall_speed": [
+   "40"
+  ],
+  "inner_wall_speed": [
+   "80"
+  ],
+  "precise_outer_wall": "1",
+  "seam_position": "back",
+  "elefant_foot_compensation": "0.15",
+  "brim_type": "outer_only",
+  "brim_object_gap": "0.1",
+  "enable_support": "0",
+  "brim_width": "6"
+ }
+}
