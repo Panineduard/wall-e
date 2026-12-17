@@ -7,3 +7,7 @@ src/config.py
 # Arduino build output of the camera sketches
 camera/*/build/
 .tmp_cam_build/
+
+# FreeCAD automatic backups and temp saves
+*.FCBak
+*.FCStd.*-*-*-*-*

@@ -1,0 +1,19 @@
+{
+ "process_base": "0.20mm Standard @BBL A1M",
+ "process_name": "0.20mm Neck Solid @A1M",
+ "process": {
+  "wall_loops": "4",
+  "top_shell_layers": "5",
+  "bottom_shell_layers": "5",
+  "sparse_infill_density": "100%",
+  "sparse_infill_pattern": "zig-zag",
+  "seam_position": "back",
+  "elefant_foot_compensation": "0.15",
+  "brim_type": "outer_only",
+  "brim_width": "3",
+  "brim_object_gap": "0",
+  "initial_layer_speed": "30",
+  "initial_layer_infill_speed": "35",
+  "enable_support": "0"
+ }
+}

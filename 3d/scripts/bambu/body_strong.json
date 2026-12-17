@@ -1,0 +1,14 @@
+{
+ "process_base": "0.20mm Standard @BBL A1M",
+ "process_name": "0.20mm Body Strong @A1M",
+ "process": {
+  "wall_loops": "4",
+  "top_shell_layers": "5",
+  "bottom_shell_layers": "5",
+  "sparse_infill_density": "30%",
+  "sparse_infill_pattern": "gyroid",
+  "seam_position": "back",
+  "brim_type": "auto_brim",
+  "enable_support": "0"
+ }
+}

@@ -1,0 +1,39 @@
+{
+ "process_base": "0.20mm Standard @BBL A1M",
+ "process_name": "0.20mm Neck Strong NoWarp @A1M",
+ "process": {
+  "wall_loops": "4",
+  "top_shell_layers": "5",
+  "bottom_shell_layers": "5",
+  "sparse_infill_density": "35%",
+  "sparse_infill_pattern": "gyroid",
+  "seam_position": "back",
+  "elefant_foot_compensation": "0.15",
+  "brim_type": "outer_only",
+  "brim_width": "5",
+  "brim_object_gap": "0",
+  "initial_layer_speed": "25",
+  "initial_layer_infill_speed": "35",
+  "enable_support": "0"
+ },
+ "filament": {
+  "close_fan_the_first_x_layers": [
+   "4"
+  ],
+  "fan_min_speed": [
+   "20"
+  ],
+  "fan_max_speed": [
+   "40"
+  ],
+  "overhang_fan_speed": [
+   "80"
+  ],
+  "textured_plate_temp": [
+   "65"
+  ],
+  "textured_plate_temp_initial_layer": [
+   "65"
+  ]
+ }
+}

@@ -1,0 +1,24 @@
+{
+ "process_base": "0.20mm Standard @BBL A1M",
+ "process_name": "0.20mm Upper NoWarp @A1M",
+ "process": {
+  "wall_loops": "3",
+  "top_shell_layers": "4",
+  "bottom_shell_layers": "4",
+  "sparse_infill_density": "15%",
+  "sparse_infill_pattern": "gyroid",
+  "seam_position": "back",
+  "elefant_foot_compensation": "0.15",
+  "brim_type": "outer_and_inner",
+  "brim_width": "8",
+  "brim_object_gap": "0.1",
+  "enable_support": "0",
+  "initial_layer_speed": "30",
+  "initial_layer_infill_speed": "40"
+ },
+ "filament": {
+  "close_fan_the_first_x_layers": [
+   "3"
+  ]
+ }
+}
