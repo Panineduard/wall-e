@@ -12,7 +12,9 @@ from machine import UART
 import config
 
 _uart = None
-_state = {"ip": "", "wifi": "", "on": None, "live": False, "err": "", "seen": False}
+# boots counts HELLOs: the camera says it after every (re)start, and the page
+# reconnects the video when it changes — a frozen <img> never reports an error
+_state = {"ip": "", "wifi": "", "on": None, "live": False, "err": "", "seen": False, "boots": 0}
 
 
 def _send(line):
@@ -39,7 +41,9 @@ def _answer_wifi():
 def _handle(line):
     _state["seen"] = True
     print("[CAM<]", line)
-    if line == "WIFI?":
+    if line.startswith("HELLO"):
+        _state["boots"] += 1
+    elif line == "WIFI?":
         _answer_wifi()
     elif line.startswith("READY "):
         _state["ip"] = line[6:].strip()
@@ -72,7 +76,9 @@ def _loop():
                 buf += _uart.read(n)
                 while b"\n" in buf:
                     raw, buf = buf.split(b"\n", 1)
-                    line = raw.decode("utf-8", "ignore").strip()
+                    # MicroPython ignores errors="ignore" and raises on bad UTF-8:
+                    # keep printable ASCII only (garbage arrives while the camera reboots)
+                    line = bytes(c for c in raw if 32 <= c < 127).decode().strip()
                     if line:
                         _handle(line)
                 if len(buf) > 256:

@@ -207,15 +207,18 @@ def _scene():
         elif _follower and _follower.active:
             title, detail, anim = "FOLLOW", _follower.phase(), "look"
         else:
+            # idle: the distance ahead in big digits (READY when no echo)
             import wifi_manager
-            title, detail, anim = "READY", wifi_manager.ip(), "idle"
+            d = _distance_text()
+            title = d if d and d != "--cm" else "READY"
+            detail, anim = wifi_manager.ip(), "idle"
     else:
         title = _TITLES.get(status, status)
         anim = _ANIM.get(status, "idle")
         if status == web_server.S_BLOCKED and not detail:
             detail = "obstacle!"
 
-    footer = _distance_text()
+    footer = "" if title.endswith("cm") else _distance_text()
     mode = web_server.dialog_mode()
     if mode:
         footer += "  CMD" if mode == "cmd" else "  TALK"
