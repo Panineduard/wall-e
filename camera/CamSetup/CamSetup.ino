@@ -3,7 +3,7 @@
 //
 // What it does:
 // 1. Wi-Fi setup without re-flashing. If no saved network connects, the camera opens
-//    its own network "WALL-E-cam" (password "change-me-123"). Join it from a phone: the
+//    its own network "WALL-E-cam" (password: SETUP_AP_PASS in secrets.h). Join it from a phone: the
 //    setup page opens by itself (or go to http://192.168.4.1), pick your Wi-Fi, type the
 //    password. The camera remembers it.
 // 2. Prints its address to Serial Monitor (115200): "Camera ready: http://192.168.x.x".
@@ -31,7 +31,12 @@
 
 #define CAM_NAME        "walle-cam"
 #define SETUP_AP_SSID   "WALL-E-cam"
-#define SETUP_AP_PASS   "change-me-123"
+#if __has_include("secrets.h")
+#include "secrets.h"            // local, not in git: copy secrets.example.h
+#endif
+#ifndef SETUP_AP_PASS
+#error "Copy secrets.example.h to secrets.h and set SETUP_AP_PASS"
+#endif
 #define START_FRAMESIZE FRAMESIZE_VGA     // defaults until settings are saved via /setup
 #define START_QUALITY   12
 #define RED_LED         33                // LOW = on

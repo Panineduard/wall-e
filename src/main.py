@@ -104,6 +104,10 @@ def _guard_forward():
     """
     if not (_motors and config.ENABLE_DISTANCE and config.ENABLE_FORWARD_GUARD):
         return
+    # Manual web driving (pad, buttons, keyboard) is the driver's call: no
+    # automatic stop there unless switched back on. Voice drives keep their guard.
+    if not getattr(config, "FORWARD_GUARD_MANUAL", False):
+        return
     if not web_server.driving_forward():
         return
 
@@ -123,6 +127,9 @@ def _guard_forward():
     # announcement would have driven unguarded, so drop it again on the way out
     _motors.stop()
     web_server.clear_driving()
+    # _say_blocked stays quiet when it spoke a moment ago: without this the
+    # status (and STOP! on the OLED) stuck long after the way was clear
+    web_server.set_status(web_server.S_READY)
 
 
 def _full_stop():
@@ -350,6 +357,7 @@ def _drive_for(ws, action, ms):
     if blocked is not None:
         web_server.set_status(web_server.S_BLOCKED)
         _say_blocked(int(blocked))
+        web_server.set_status(web_server.S_READY)
 
 
 def _run_steps(ws, steps):

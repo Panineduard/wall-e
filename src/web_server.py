@@ -335,7 +335,8 @@ class WebServer:
                 except ValueError:
                     x = y = 0
                 _last_manual[0] = utime.ticks_ms()
-                if _status == S_BLOCKED and y > 0:
+                if (_status == S_BLOCKED and y > 0
+                        and getattr(config, "FORWARD_GUARD_MANUAL", False)):
                     y = 0                   # obstacle ahead: turning and reversing only
                 if self._motors:
                     if x == 0 and y == 0:

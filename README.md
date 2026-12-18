@@ -1,6 +1,36 @@
 # Wall-E Robot — AI Talking Robot on ESP32
 
-A MicroPython-powered Wall-E robot that listens, thinks, and talks using cloud AI (Ukrainian language).
+A MicroPython-powered Wall-E robot that listens, thinks, and talks using cloud AI (Ukrainian and English),
+streams video from its own camera and is driven from a phone like a remote-controlled rover.
+
+| | | |
+|:-:|:-:|:-:|
+| ![Wall-E, front](docs/images/photo-front.jpg) | ![Wall-E, side](docs/images/photo-side.jpg) | ![Electronics inside](docs/images/photo-inside.jpg) |
+| Front | Side | Inside |
+
+> Photos: drop your own pictures into `docs/images/` with the same names
+> (`photo-front.jpg`, `photo-side.jpg`, `photo-inside.jpg`) and they show up here.
+
+## Features
+
+- **Voice dialog** — press the button (or the web page), speak; Whisper → GPT → TTS answers in the robot's voice.
+- **Voice commands** — "їдь вперед", "поверни голову", "розкажи казку", "танцюй" and more.
+- **Remote-control page** (`http://<robot-ip>/`) — live camera, round joystick with car-like steering,
+  head buttons, tales, "say this", Wi-Fi setup; works full-screen on a phone (installable as an app).
+- **Camera** — AI-Thinker ESP32-CAM (`camera/RobotCam`) linked to the robot over UART: it takes the robot's
+  Wi-Fi, streams MJPEG and has a flash LED; the robot switches it on and off.
+- **Follow mode** — the HC-SR04 on the head finds you and the tracks follow.
+- **OLED status** — what Wall-E is doing, its IP, distance ahead.
+- **Soft driving** — tracks ramp up over ~0.5 s; the robot moves only while you hold the control.
+- **3D-printed body** — FreeCAD generators in `3d/` (PETG on a Bambu A1 mini).
+
+| Phone | Desktop |
+|:-:|:-:|
+| <img src="docs/images/ui-phone.png" width="260" alt="Remote-control page on a phone"> | <img src="docs/images/ui-desktop.png" width="560" alt="Remote-control page on a desktop"> |
+
+| 3D body (FreeCAD) | Camera mount |
+|:-:|:-:|
+| <img src="docs/images/body-3d.png" width="380" alt="3D model of the body"> | <img src="docs/images/camera-mount.png" width="380" alt="Camera mount with snap hooks"> |
 
 ## Hardware
 
@@ -13,6 +43,7 @@ A MicroPython-powered Wall-E robot that listens, thinks, and talks using cloud A
 | Servo motor | Neck / head pan |
 | HC-SR04 ultrasonic sensor | Mounted on the head — obstacle avoidance + follow mode |
 | 0.91" SSD1306 OLED (128×32, I2C) | Status screen — what Wall-E is doing right now |
+| AI-Thinker ESP32-CAM (OV2640) | Video stream + flash LED, UART link to the S3 (see `camera/README.md`) |
 
 ## AI Pipeline
 
@@ -40,26 +71,48 @@ A MicroPython-powered Wall-E robot that listens, thinks, and talks using cloud A
 ```
 wall-e/
 ├── src/                  # MicroPython source — deploy to board
-│   ├── main.py           # State machine (idle → listen → think → speak)
-│   ├── config.py         # Pin map, WiFi credentials, API keys, feature flags
-│   ├── wifi_manager.py   # WiFi connect / auto-reconnect
-│   ├── motors.py         # L298N PWM track control
-│   ├── servos.py         # Neck servo
-│   ├── distance.py       # HC-SR04 distance measurement
+│   ├── main.py           # State machine (idle → listen → think → speak), commands, guards
+│   ├── config.example.py # Template: copy to config.py (git-ignored) and fill in Wi-Fi + API key
+│   ├── wifi_manager.py   # Saved networks, auto-reconnect, setup access point
+│   ├── web_server.py     # Remote-control page + JSON API (/status, /drive, /cam, /say ...)
+│   ├── camera.py         # UART link to the ESP32-CAM
+│   ├── motors.py         # L298N tracks: ramps, joystick mix, watchdog
+│   ├── servos.py         # Neck servo (pulses cut after each move)
+│   ├── distance.py       # HC-SR04 distance + background monitor
 │   ├── follow.py         # Follow mode — head sweep for bearing, tracks to steer
 │   ├── display.py        # OLED status screen (own thread)
 │   ├── ssd1306.py        # SSD1306 OLED driver (from micropython-lib)
 │   ├── audio_in.py       # I2S mic → PCM capture → WAV bytes
 │   ├── audio_out.py      # WAV bytes → I2S → MAX98357
-│   └── ai_client.py      # Whisper STT + GPT-4o + OpenAI TTS
+│   ├── tts_stream.py     # Streamed TTS playback
+│   ├── ai_client.py      # Whisper STT + GPT + OpenAI TTS
+│   ├── commands.py       # Voice command matching
+│   ├── storyteller.py    # Tales
+│   ├── persona.py, lang.py, led.py
+├── static/               # Web page (index.html), manifest, icon, dance music
+├── content/              # Tales and songs
+├── camera/               # ESP32-CAM sketches: RobotCam (on the robot), CamSetup (bench)
+├── 3d/                   # FreeCAD body: part generators, assembly, print jobs
+├── docs/images/          # Pictures for this README
 ├── tools/
-│   └── upload.py         # Bulk upload src/ to board via mpremote
+│   ├── upload.py         # Bulk upload src/ + static/ to board via mpremote
+│   ├── motor_test.py
+│   └── gen_schematic.py  # Builds electrical-schematic.html
+├── electrical-schematic.html / .pdf, wiring.html
 ├── firmware/             # MicroPython .bin file (not committed)
 ├── wall-e.ino            # Original Arduino demo (reference only)
 └── README.md
 ```
 
 ## Wiring
+
+![Signal wiring](docs/images/schematic-signals.png)
+
+![Power rails](docs/images/schematic-power.png)
+
+Full schematic with the pin table: [electrical-schematic.pdf](electrical-schematic.pdf)
+(generated from `electrical-schematic.html` by `tools/gen_schematic.py`).
+
 
 > **Board: ESP32-S3-DevKitC-1 N16R8.** It replaced a LILYGO TTGO T8 V1.7 whose flash chip
 > stopped responding (2026-11) — most likely after supply spikes from the motors, so take
@@ -218,8 +271,8 @@ At boot Wall-E tries every saved network that is in range (strongest first), the
 `WIFI_SSID` from `config.py` as a fallback. Networks are added from the **WI-FI**
 section of the web page and stored on the board in `/wifi.json` — no re-upload needed.
 
-If none connects, he opens his own network **`WALL-E-setup`** (password `change-me-123`,
-`SETUP_AP_*` in `config.py`) and the OLED shows its name and address. Join it from a
+If none connects, he opens his own network **`WALL-E-setup`** (password `SETUP_AP_PASSWORD`,
+in `config.py`) and the OLED shows its name and address. Join it from a
 phone: the setup page pops up by itself (captive portal; otherwise open
 `http://192.168.4.1`). Pick your network, type the password, press **Підключити** —
 the robot saves it and restarts into normal mode. Driving from the page still works
@@ -356,7 +409,7 @@ should print several million bytes, not ~300 000.
 
 ### 4. Configure the project
 
-Edit `src/config.py`:
+Copy `src/config.example.py` to `src/config.py` (git-ignored) and edit it:
 - Set `WIFI_SSID` and `WIFI_PASSWORD`
 - Set `OPENAI_API_KEY`
 - Set feature flags for hardware not yet connected:

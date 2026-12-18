@@ -6,7 +6,7 @@
 // decides when the camera streams. Wi-Fi comes from the robot too: the camera asks
 // for it ("WIFI?") and the robot answers with the network it is on, so both end up on
 // the same Wi-Fi and the robot's web page can show the video. Without a robot, the camera falls back to its own setup network
-// "WALL-E-cam" (password "change-me-123") with a captive setup page.
+// "WALL-E-cam" (password: SETUP_AP_PASS in secrets.h) with a captive setup page.
 // The camera has no display of its own: the robot shows its state on WALL-E's OLED.
 //
 // Wiring (3 wires, both boards are 3.3 V logic; power the camera from the robot's 5 V):
@@ -46,7 +46,12 @@
 // ── settings ──────────────────────────────────────────────────────────────────
 #define CAM_NAME        "walle-cam"       // mDNS name -> http://walle-cam.local
 #define SETUP_AP_SSID   "WALL-E-cam"  // opened when no Wi-Fi connects
-#define SETUP_AP_PASS   "change-me-123"       // 8+ chars
+#if __has_include("secrets.h")
+#include "secrets.h"            // local, not in git: copy secrets.example.h
+#endif
+#ifndef SETUP_AP_PASS
+#error "Copy secrets.example.h to secrets.h and set SETUP_AP_PASS"
+#endif
 #define SETUP_AFTER_MS  20000             // try Wi-Fi this long before opening the setup network
 #define ASK_WIFI_MS     3000              // off Wi-Fi: ask the robot for its network this often
 #define ASK_WAIT_MS     15000             // after an answer: give it this long before asking again
