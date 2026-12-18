@@ -28,9 +28,9 @@ streams video from its own camera and is driven from a phone like a remote-contr
 |:-:|:-:|
 | <img src="docs/images/ui-phone.png" width="260" alt="Remote-control page on a phone"> | <img src="docs/images/ui-desktop.png" width="560" alt="Remote-control page on a desktop"> |
 
-| 3D body (FreeCAD) | Camera mount |
-|:-:|:-:|
-| <img src="docs/images/body-3d.png" width="380" alt="3D model of the body"> | <img src="docs/images/camera-mount.png" width="380" alt="Camera mount with snap hooks"> |
+**3D body (FreeCAD)**
+
+<img src="docs/images/body-3d.png" width="420" alt="3D model of the body">
 
 ## Hardware
 
