@@ -10,7 +10,7 @@ OUT = "D:/Arduino/wall-e/3d/output/idler-wheel"
 NAME = "idler-wheel"
 
 # ---------------- parameters (mm) ----------------
-# Belt (QUESTIONS A2/A3/A4: bought car belt, 4.6 measured on tips -> HTD 5M assumed)
+# Belt (bought car belt, 4.6 measured on tips -> HTD 5M assumed)
 PITCH        = 5.0      # assumed HTD 5M (A2)
 TEETH        = 24       # spec (A6: "bigger is better") -> PD 38.20
 PLD          = 0.5715   # HTD 5M pitch-line differential (std)
