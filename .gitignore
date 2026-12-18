@@ -11,3 +11,13 @@ camera/*/build/
 # FreeCAD automatic backups and temp saves
 *.FCBak
 *.FCStd.*-*-*-*-*
+
+# AI assistant setup (local only)
+.claude/
+.mcp.json
+CLAUDE.md
+AGENTS.md
+skills-lock.json
+
+# Local secrets of the camera sketches
+camera/*/secrets.h

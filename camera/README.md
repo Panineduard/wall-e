@@ -27,7 +27,7 @@ More troubleshooting: `D:\Arduino\ESP-32Cam\README.md`.
 ## CamSetup: first-time setup
 
 1. Flash `CamSetup`, press RST, open Serial Monitor at 115200.
-2. No Wi-Fi saved yet: the camera opens the network **WALL-E-cam** (password **change-me-123**).
+2. No Wi-Fi saved yet: the camera opens the network **WALL-E-cam** (password: `SETUP_AP_PASS` in `secrets.h`, copy it from `secrets.example.h`).
    Join it from a phone; the setup page opens by itself (or go to `http://192.168.4.1`).
    Pick the same Wi-Fi WALL-E uses (2.4 GHz) and type its password.
 3. The camera joins it and prints:
