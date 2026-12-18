@@ -3,14 +3,14 @@
 ## Структура
 
 ```
-wall-e/
+3d/
 ├── input/                    ← вхідні дані (НЕ редагувати)
 │   ├── original-stl/
 │   │   ├── body/             BODY LEFT/RIGHT, BACK COVER, BACK FACE, TOP COVER, FACE, TRAVA
 │   │   ├── head-arms/        HEAD, NECK, ARM1, ARM2, ARM GAP, SERVO SPACER
 │   │   ├── drive/            TRACK, WHEEL*, GEAR*, BUSHING*   (стара ходова — замінюється)
 │   │   └── hardware/         M4 WASHER ×16
-│   └── photos/               фото електроніки, ременя, ескіз
+│   └── photos/               фото електроніки, ременя, ескіз; esp32-cam/ — фото плати камери
 ├── output/                   ← готове до друку (STL / 3MF)
 │   ├── print-plates/         ← файли Bambu Studio (front-wheels, rear-wheels, wheels-plate, holders, lower-body)
 │   ├── archive/              ← застарілі деталі (не друкувати)
@@ -21,7 +21,7 @@ wall-e/
 │   ├── parts/                генератори деталей
 │   └── archive/              старі скрипти (не потрібні)
 ├── WallE_LowerBody.FCStd     робочий документ FreeCAD (Params = таблиця розмірів)
-├── QUESTIONS.md              ← відкриті питання, відповіді пишете тут
+├── old/camera-mount-scad/    перше кріплення камери (OpenSCAD + FreeCAD-скрипт), замінене scripts/parts/camera-mount.py
 └── docs/                     drive-calc.md (розрахунки)
 ```
 
@@ -60,9 +60,8 @@ wall-e/
 
 ## Як моделюємо (паралельно)
 
-1. Відповіді на питання → `QUESTIONS.md`.
-2. Кожну деталь моделює окремий агент **`freecad-part-modeler`** (`.claude/agents/`):
+1. Кожну деталь моделює окремий агент **`freecad-part-modeler`** (`.claude/agents/`):
    headless `freecadcmd`, скрипт `scripts/parts/<part>.py`, результат у `output/<part>/`.
    Агенти не чіпають відкритий FreeCAD, тому кілька деталей можна робити одночасно.
-3. Головна сесія збирає готові деталі у відкритий `WallE_LowerBody.FCStd` (через RPC :9875),
+2. Головна сесія збирає готові деталі у відкритий `WallE_LowerBody.FCStd` (через RPC :9875),
    перевіряє посадки й показує скриншот.
