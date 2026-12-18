@@ -16,6 +16,10 @@ def mkdir(port, path):
 
 
 def upload_file(port, local, remote, retries=5):
+    # mpremote treats a path without ":" as a LOCAL path — "fs cp a b" then just
+    # copies the file on the PC and reports success. Always target the board.
+    if not remote.startswith(":"):
+        remote = ":" + remote
     for attempt in range(retries):
         result = run(["mpremote", "connect", port, "fs", "cp", local, remote])
         if result.returncode == 0:
@@ -65,7 +69,7 @@ def main():
         total_all += 1
 
     # static/ → /static/
-    ok, n = upload_dir(port, os.path.join(ROOT, "static"), "/static", [".html", ".css", ".js"])
+    ok, n = upload_dir(port, os.path.join(ROOT, "static"), "/static", [".html", ".css", ".js", ".json", ".svg"])
     total_ok += ok; total_all += n
 
     # content/tales/ → /tales/

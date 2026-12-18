@@ -1,4 +1,4 @@
-from machine import Pin, PWM
+from machine import Pin, PWM, Timer
 import utime
 import _thread
 import config
@@ -16,46 +16,53 @@ def _angle_to_duty(angle):
 
 
 class Servo:
-    def __init__(self, pin):
-        self._pwm = PWM(Pin(pin), freq=50)
+    """Pulses stop SERVO_HOLD_MS after the last move, so the servo goes limp.
+
+    2026-12-17: an MG995 burnt out. Pulses ran all the time (from 2026-11-20),
+    so a head that could not reach its angle (end stop, sagging 5 V, worn pot)
+    had the servo pushing at stall current with no end. Now every write()
+    re-arms a one-shot timer that cuts the pulses; the neck turns horizontally,
+    so the gears' friction keeps the head where it was left.
+    """
+
+    def __init__(self, pin, timer_id=None):
+        self._pwm = PWM(Pin(pin), freq=50, duty_u16=0)
+        self._hold = getattr(config, "SERVO_HOLD_MS", 800)
+        tid = getattr(config, "SERVO_TIMER_ID", 3) if timer_id is None else timer_id
+        try:
+            self._tmr = Timer(tid)
+        except Exception as e:
+            print("[SERVO] no timer, pulses stay on:", e)
+            self._tmr = None
+
+    def _off(self, _t=None):
+        self._pwm.duty_u16(0)
 
     def write(self, angle):
         angle = max(0, min(180, angle))
         self._pwm.duty_u16(_angle_to_duty(angle))
+        if self._tmr and self._hold > 0:
+            # re-arming cancels the previous countdown: a held button, a dance or
+            # the follow sweep keep writing, so the servo is powered while it moves
+            self._tmr.init(mode=Timer.ONE_SHOT, period=self._hold, callback=self._off)
 
     def deinit(self):
+        if self._tmr:
+            self._tmr.deinit()
         self._pwm.deinit()
 
 
 class Servos:
-    def __init__(self):
-        self.right = Servo(config.SERVO_RIGHT_PIN)
-        self.left  = Servo(config.SERVO_LEFT_PIN)
-        self.neck  = Servo(config.SERVO_NECK_PIN)
-        self.reset()
+    """Neck servo only — the hand servos were removed from the build."""
 
-    def calibrate(self):
-        self.right.write(0)
-        self.left.write(0)
-        utime.sleep_ms(1000)
-        self.right.write(90)
-        self.left.write(90)
-        utime.sleep_ms(1000)
+    def __init__(self):
+        self.neck  = Servo(config.SERVO_NECK_PIN)
+        self._dancing = False
+        self._stop_dance = [True]
         self.reset()
 
     def reset(self):
-        self.right.write(config.SERVO_RIGHT_REST)
-        self.left.write(config.SERVO_LEFT_REST)
         self.neck.write(config.SERVO_NECK_CENTER)
-
-    def wave(self, times=3):
-        for _ in range(times):
-            self.right.write(110)
-            self.left.write(10)
-            utime.sleep_ms(250)
-            self.right.write(config.SERVO_RIGHT_REST)
-            self.left.write(config.SERVO_LEFT_REST)
-            utime.sleep_ms(250)
 
     def start_talking(self):
         self.neck.write(config.SERVO_NECK_CENTER - 15)
@@ -63,59 +70,57 @@ class Servos:
     def stop_talking(self):
         self.neck.write(config.SERVO_NECK_CENTER)
 
+    # Driving no longer moves the head (2026-12-17): the +10° nod on every
+    # forward press and the re-centre on stop only spent servo power.
     def start_driving(self):
-        self.neck.write(config.SERVO_NECK_CENTER + 10)
-        self.right.write(60)
-        self.left.write(60)
+        pass
 
     def stop_driving(self):
-        self.reset()
+        pass
 
     def _dance_loop(self, stop_flag):
         c = config.SERVO_NECK_CENTER
-        # Right servo: REST=10,  UP=110
-        # Left servo:  REST=100, UP=10
-        # (neck, right, left, ms)
+        # (neck angle, ms)
         moves = [
-            # both hands up x2
-            (c,      110, 10,  500),
-            (c,      10,  110, 250),
-            (c,      110, 10,  500),
-            (c,      10,  110, 250),
-            # shake right hand
-            (c + 25, 110, 110, 220),
-            (c + 25, 10,  110, 220),
-            (c + 25, 110, 110, 220),
-            (c + 25, 10,  110, 220),
-            # shake left hand
-            (c - 25, 10,  10,  220),
-            (c - 25, 10,  110, 220),
-            (c - 25, 10,  10,  220),
-            (c - 25, 10,  110, 220),
-            # alternate arms
-            (c - 35, 110, 110, 350),
-            (c + 35, 10,  10,  350),
-            (c - 35, 110, 110, 350),
-            (c + 35, 10,  10,  350),
-            # both hands up finish
-            (c,      110, 10,  500),
-            (c,      10,  110, 300),
+            # look side to side
+            (c + 25, 440), (c - 25, 440), (c + 25, 440), (c - 25, 440),
+            # alternate wide
+            (c - 35, 350), (c + 35, 350), (c - 35, 350), (c + 35, 350),
+            # quick head bob
+            (c - 30, 200), (c + 30, 200), (c - 30, 200), (c + 30, 200),
+            # slow wide sweep
+            (c - 40, 450), (c + 40, 450), (c, 300),
+            # finish facing forward
+            (c, 800),
         ]
         i = 0
-        while not stop_flag[0]:
-            neck, r, l, ms = moves[i % len(moves)]
-            self.neck.write(neck)
-            self.right.write(r)
-            self.left.write(l)
-            i += 1
-            utime.sleep_ms(ms)
-        self.reset()
+        try:
+            while not stop_flag[0]:
+                neck, ms = moves[i % len(moves)]
+                self.neck.write(neck)
+                i += 1
+                utime.sleep_ms(ms)
+        finally:
+            self.reset()
+            self._dancing = False
 
     def start_dancing(self):
+        # see Motors.start_dancing — a second thread orphans the first
+        if self._dancing:
+            return
         self._stop_dance = [False]
+        self._dancing = True
         _thread.start_new_thread(self._dance_loop, (self._stop_dance,))
 
-    def stop_dancing(self):
-        if hasattr(self, '_stop_dance'):
-            self._stop_dance[0] = True
-            utime.sleep_ms(500)
+    def cancel_dance(self):
+        """Signal the dance thread to quit, without waiting for it."""
+        self._stop_dance[0] = True
+
+    def stop_dancing(self, timeout_ms=1500):
+        """Signal the dance thread and wait for it to actually exit."""
+        self.cancel_dance()
+        waited = 0
+        while self._dancing and waited < timeout_ms:
+            utime.sleep_ms(20)
+            waited += 20
+        self.reset()

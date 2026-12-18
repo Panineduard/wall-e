@@ -5,9 +5,11 @@ _cancel = [False]
 
 def cancel():
     _cancel[0] = True
+    tts_stream.abort[0] = True      # also cut the chunk that is playing now
 
 def reset():
     _cancel[0] = False
+    tts_stream.abort[0] = False
 
 def _sentences(text):
     text = text.replace("...", "…")
@@ -64,7 +66,13 @@ def tell_text(text):
     return True
 
 
-def tell(path):
+def tell(path, style=None, max_chars=1400):
+    """Read a text file aloud, word for word — no GPT, nothing invented.
+
+    `style` is a (model, voice, instructions) tuple for an expressive voice.
+    Bigger chunks than for chat: each chunk is a fresh TLS request, and on the
+    ESP32 that is an audible ~1 s gap, so fewer chunks = fewer pauses.
+    """
     print("Storyteller: reading", path)
     try:
         with open(path, "r", encoding="utf-8") as f:
@@ -74,7 +82,7 @@ def tell(path):
         return False
 
     reset()
-    for i, chunk in enumerate(_tts_chunks(text)):
+    for i, chunk in enumerate(_tts_chunks(text, max_chars)):
         if _cancel[0]:
             print("Storyteller: cancelled")
             return False
@@ -82,7 +90,7 @@ def tell(path):
         for attempt in range(3):
             gc.collect()
             try:
-                tts_stream.speak_stream(chunk)
+                tts_stream.speak_stream(chunk, style)
                 break
             except Exception as e:
                 print("TTS error (attempt", attempt + 1, "):", e)

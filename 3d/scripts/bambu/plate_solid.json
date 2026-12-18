@@ -1,0 +1,18 @@
+{
+ "process_base": "0.20mm Standard @BBL A1M",
+ "process_name": "0.20mm Plate Strong NoWarp @A1M",
+ "process": {
+  "wall_loops": "5",
+  "top_shell_layers": "5",
+  "bottom_shell_layers": "5",
+  "sparse_infill_density": "50%",
+  "sparse_infill_pattern": "gyroid",
+  "precise_outer_wall": "1",
+  "seam_position": "back",
+  "elefant_foot_compensation": "0.15",
+  "brim_type": "outer_only",
+  "enable_support": "0",
+  "brim_width": "5",
+  "brim_object_gap": "0.1"
+ }
+}

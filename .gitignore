@@ -3,3 +3,21 @@ __pycache__/
 *.pyc
 src/config.py
 .idea
+
+# Arduino build output of the camera sketches
+camera/*/build/
+.tmp_cam_build/
+
+# FreeCAD automatic backups and temp saves
+*.FCBak
+*.FCStd.*-*-*-*-*
+
+# AI assistant setup (local only)
+.claude/
+.mcp.json
+CLAUDE.md
+AGENTS.md
+skills-lock.json
+
+# Local secrets of the camera sketches
+camera/*/secrets.h

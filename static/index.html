@@ -2,183 +2,727 @@
 <html lang="uk">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Валлі</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>WALL-E</title>
+<!-- "Add to home screen" opens the page as a full-screen app, without the browser bar -->
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon.svg">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0d0c0b">
 <style>
+/* Palette is oklch per the design, with hex fallbacks first so older phone
+   browsers (pre-Chrome 111 / Safari 16.2) still get a sane dark theme. */
+:root {
+  --bg:#0d0c0b; --panel:#1b1a19; --line:#332f2c; --line-soft:#2b2724;
+  --text:#f0efee; --dim:#8f8b86;
+  --accent:#5fd3e2; --accent-soft:#15343a;
+  --ok:#f5c518; --err:#ff6b57; --err-soft:#3a1a16; --live:#4ec97a;
+}
+@supports (color: oklch(50% 0.1 200)) {
+  :root {
+    --bg:oklch(14% 0.012 60); --panel:oklch(20% 0.015 60);
+    --line:oklch(30% 0.02 60); --line-soft:oklch(28% 0.02 60);
+    --text:oklch(94% 0.01 60); --dim:oklch(60% 0.01 60);
+    --accent:oklch(75% 0.14 200);
+    --accent-soft:color-mix(in oklch, oklch(75% 0.14 200) 20%, oklch(14% 0.012 60));
+    --ok:oklch(80% 0.15 95); --err:oklch(65% 0.18 30); --live:oklch(75% 0.16 145);
+    --err-soft:color-mix(in oklch, oklch(65% 0.18 30) 20%, oklch(14% 0.012 60));
+  }
+}
+
 * { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
 body {
-  background: #0d0d0d; color: #e0e0e0;
-  font-family: sans-serif;
-  display: flex; flex-direction: column; align-items: center;
-  min-height: 100vh; padding: 24px 16px; gap: 16px;
+  background: var(--bg); color: var(--text);
+  font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
 }
-h1 { font-size: 1.5rem; color: #f5c518; }
+.hidden { display: none !important; }
 
-#statusbar {
-  width: 100%; max-width: 420px;
-  background: #111; border-radius: 8px;
-  padding: 10px 14px;
-  display: flex; flex-direction: column; gap: 4px;
+/* ── Layout: a remote control, not a long page ──────────────────────────────
+   Phone upright (default): status bar, a small video, then the thumb zone —
+   head/follow on the left, the d-pad and the menu on the right. Everything
+   rarely used (say, tales, Wi-Fi, help) lives in the menu sheet. */
+.app {
+  min-height: 100%; max-width: 560px; margin: 0 auto;
+  padding: 10px 12px calc(12px + env(safe-area-inset-bottom));
+  display: grid; gap: 10px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto 1fr;
+  grid-template-areas: "top top" "stage stage" "aux drive";
 }
-#status-row {
-  display: flex; align-items: center; gap: 8px;
-}
-#dot { width: 9px; height: 9px; border-radius: 50%; background: #4caf50; flex-shrink: 0; }
-#dot.busy { background: #f5c518; }
-#status-text { font-size: 0.9rem; color: #ccc; font-weight: 600; }
-#cmd-text { font-size: 0.72rem; color: #555; }
-#dbg { font-size: 0.7rem; color: #f5c518; word-break: break-all; min-height: 1em; }
+.top   { grid-area: top; }
+.stage { grid-area: stage; }
+.aux   { grid-area: aux; }
+.drive { grid-area: drive; }
 
-#talk-btn {
-  width: 140px; height: 140px; border-radius: 50%;
-  background: #1a1a1a; border: 3px solid #f5c518;
-  color: #f5c518; font-size: 1rem; font-weight: 700; cursor: pointer;
-  transition: background 0.15s, transform 0.1s;
-}
-#talk-btn.active { background: #f5c518; color: #0d0d0d; transform: scale(1.06); }
+/* status bar */
+.top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.top .bot  { width: 28px; height: 25px; flex-shrink: 0; }
+.top .name { font-size: 17px; font-weight: 800; letter-spacing: 0.5px; color: var(--accent); }
+.status { display: flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 700;
+  min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--live); flex-shrink: 0; }
+.dot.busy { background: var(--ok); }
+.dot.off  { background: var(--err); }
+.dist { margin-left: auto; font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; color: var(--dim);
+  white-space: nowrap; }
+.dist.near { color: var(--err); font-weight: 700; }
+.fsbtn { width: 38px; height: 34px; flex-shrink: 0; border-radius: 9px; border: 1px solid var(--line);
+  background: var(--panel); color: var(--text); font-size: 18px; cursor: pointer; }
+.dist + .fsbtn { margin-left: 4px; }
+.status + .dist:empty + .fsbtn { margin-left: auto; }
+/* in full screen there is no browser bar: keep clear of the notch / camera cut-out */
+.app { padding-top: max(10px, env(safe-area-inset-top)); }
 
-.label { font-size: 0.68rem; color: #555; letter-spacing: 0.1em; text-transform: uppercase; align-self: flex-start; max-width: 420px; }
-.btn-grid { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; width: 100%; max-width: 420px; }
-.cbtn {
-  background: #161616; border: 2px solid #2a2a2a;
-  border-radius: 10px; color: #ccc; font-size: 0.82rem;
-  padding: 10px 16px; cursor: pointer; transition: border-color 0.15s, color 0.15s;
+/* video: small on a phone so the controls stay under the thumbs */
+.stage { display: flex; flex-direction: column; gap: 6px; align-items: center; min-width: 0; }
+.camview {
+  position: relative; background: #000; border-radius: 12px; overflow: hidden;
+  aspect-ratio: 4 / 3; width: 100%;
+  display: grid; place-items: center; border: 1px solid var(--line-soft);
 }
-.cbtn.active { border-color: #f5c518; color: #f5c518; }
+.camview img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.camwrap { position: relative; width: min(100%, calc(34vh * 4 / 3)); }
+.camtools { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; }
+.chip {
+  display: flex; align-items: center; gap: 5px; min-height: 36px; padding: 6px 10px;
+  border-radius: 18px; border: 1px solid rgba(255,255,255,0.18);
+  background: rgba(0,0,0,0.55); color: #fff; font-size: 13px; font-weight: 600; cursor: pointer;
+  -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+}
+.chip.active { border-color: var(--accent); color: var(--accent); }
+.log { width: 100%; min-height: 16px; }
+.log div { font-family: ui-monospace, Menlo, monospace; font-size: 12px; opacity: 0.85;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+.log div:nth-child(n+2) { display: none; }
+.log .ok  { color: var(--ok); }
+.log .err { color: var(--err); }
+.vh-note { font-size: 12px; color: var(--dim); opacity: .9; }
+.camview .vh-note { padding: 0 14px; text-align: center; font-size: 13px; }
 
-#dpad { display: grid; grid-template-columns: repeat(3, 64px); grid-template-rows: repeat(3, 64px); gap: 8px; }
+/* buttons */
+.label { font-size: 11px; font-weight: 700; letter-spacing: 1.4px; color: var(--dim); text-align: center; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.btn {
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 10px 14px; min-height: 46px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--panel); color: var(--text);
+  font-size: 14px; font-weight: 600; cursor: pointer; text-align: center;
+}
+.btn .icon { font-size: 16px; }
+.btn:hover, .mv:hover, .chip:hover { filter: brightness(1.25); }
+.btn:active { transform: scale(0.96); }
+.btn:focus-visible, .mv:focus-visible, .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.btn.stop { background: var(--err-soft); border-color: var(--err); color: var(--err); font-weight: 700; }
+
+/* left thumb: head + follow */
+.aux { display: flex; flex-direction: column; gap: 8px; justify-content: flex-end; min-width: 0; }
+.aux .row { flex-wrap: nowrap; }
+#head-left, #head-right { flex: 1; min-height: 64px; border-radius: 16px; }
+#head-left .icon, #head-right .icon { font-size: 26px; }
+
+/* right thumb: d-pad + menu */
+.drive { display: flex; flex-direction: column; gap: 8px; align-items: stretch; justify-content: flex-end;
+  --key: clamp(56px, 17vw, 84px); }
+#dpad { --key: clamp(56px, 17vw, 84px); }
+.joy {
+  --size: calc(var(--key, 72px) * 3 + 16px);
+  position: relative; width: var(--size); height: var(--size); border-radius: 50%;
+  /* bottom of the pad (config MOTOR_MIX_*): grey = standstill (45..60° below horizontal),
+     red = reverse (more than 60° below) */
+  background: conic-gradient(from 135deg, rgba(255,255,255,0.06) 0 15deg, rgba(255, 107, 87, 0.18) 15deg 75deg,
+                             rgba(255,255,255,0.06) 75deg 90deg, transparent 90deg 360deg),
+              radial-gradient(circle, var(--panel) 0 55%, var(--bg) 100%);
+  border: 1px solid var(--line); margin: 0 auto;
+  touch-action: none; -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; cursor: grab;
+}
+.joy::before { content: ""; position: absolute; inset: 30%; border-radius: 50%; border: 1px dashed var(--line); }
+.joy.on { border-color: var(--accent); }
+.joy-knob {
+  position: absolute; left: 50%; top: 50%; width: 38%; height: 38%; border-radius: 50%;
+  transform: translate(-50%, -50%); background: var(--accent-soft); border: 2px solid var(--accent);
+  box-shadow: 0 2px 10px rgba(0,0,0,0.5); pointer-events: none;
+}
+.joy:not(.on) .joy-knob { transition: transform .15s ease-out; }
+.joy-mark { position: absolute; color: var(--dim); font-size: 12px; pointer-events: none; }
+.joy-mark.up { top: 6px; left: 50%; transform: translateX(-50%); }
+.joy-mark.down { bottom: 6px; left: 50%; transform: translateX(-50%); }
+.joy-mark.left { left: 8px; top: 50%; transform: translateY(-50%); }
+.joy-mark.right { right: 8px; top: 50%; transform: translateY(-50%); }
 .mv {
-  background: #161616; border: 2px solid #2a2a2a; border-radius: 10px;
-  color: #e0e0e0; font-size: 1.4rem; cursor: pointer;
-  display: flex; align-items: center; justify-content: center;
-  transition: background 0.1s, border-color 0.1s;
-  user-select: none;
+  border-radius: 16px; border: 1px solid var(--line);
+  background: var(--panel); color: var(--text); font-size: 28px;
+  display: flex; align-items: center; justify-content: center; cursor: pointer;
 }
-.mv.active { background: #f5c518; color: #0d0d0d; border-color: #f5c518; }
+.mv:active { transform: scale(0.94); }
+.mv.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.mv.stop   { border-color: var(--err); background: var(--err-soft); color: var(--err); }
+/* Hold-to-act controls must not let the browser claim the gesture as a scroll —
+   it fires pointercancel and the command is released the moment you touch.
+   iOS Safari and older Android WebViews ignore the unprefixed user-select. */
+#dpad, .mv, .hold {
+  touch-action: none; -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+.keyhint { display: none; }
+
+/* ── Menu: a sheet that slides in from the right on phones ─────────────── */
+.menu {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 20;
+  width: min(400px, 92vw); background: var(--bg); border-left: 1px solid var(--line);
+  display: flex; flex-direction: column; transform: translateX(105%);
+  transition: transform .2s ease; padding-bottom: env(safe-area-inset-bottom);
+}
+body.menu-open .menu { transform: none; }
+.scrim { position: fixed; inset: 0; z-index: 19; background: rgba(0,0,0,0.5); display: none; }
+body.menu-open .scrim { display: block; }
+.menu-head { display: flex; align-items: center; gap: 6px; padding: 10px; border-bottom: 1px solid var(--line-soft); }
+.tabs { display: flex; gap: 4px; overflow-x: auto; flex: 1; scrollbar-width: none; }
+.tab {
+  padding: 8px 11px; border-radius: 10px; border: 1px solid transparent; background: transparent;
+  color: var(--dim); font-size: 13.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
+}
+.tab.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.closebtn { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--panel); color: var(--text); font-size: 18px; cursor: pointer; flex-shrink: 0; }
+.panels { flex: 1; overflow-y: auto; padding: 14px; }
+.panel { display: none; flex-direction: column; gap: 12px; }
+.panel.on { display: flex; }
+.panel .row { justify-content: flex-start; }
+.group { display: flex; flex-direction: column; gap: 8px; }
+.group > .label { text-align: left; }
+
+.wf-in { width: 100%; padding: 10px; font: inherit; font-size: 14px;
+  border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; }
+.say-in { resize: vertical; min-height: 70px; }
+select.wf-in { background: var(--panel); min-height: 44px; cursor: pointer; }
+select.wf-in option { background: var(--panel); color: var(--text); }
+.wf-list { display: flex; flex-direction: column; gap: 4px; }
+.wf-item { display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px;
+  background: transparent; color: inherit; text-align: left; cursor: pointer; width: 100%; }
+.wf-item small { color: var(--dim); }
+.wf-banner { font-size: 13px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--accent); }
+.voicehelp summary { cursor: pointer; list-style: none; padding: 6px 0; }
+.voicehelp summary::-webkit-details-marker { display: none; }
+.voicehelp[open] summary { color: var(--accent); }
+.voicehelp ul { padding-left: 18px; display: flex; flex-direction: column; gap: 5px;
+  font-size: 13px; line-height: 1.4; color: var(--dim); }
+.voicehelp b { color: var(--text); font-weight: 650; }
+
+/* ── Phone on its side: video in the middle, a thumb cluster each side ─── */
+@media (orientation: landscape) and (max-height: 600px) {
+  .app {
+    max-width: none; height: 100%; padding: 6px 10px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: "aux top drive" "aux stage drive";
+  }
+  .aux { width: clamp(130px, 22vw, 190px); justify-content: center; }
+  .drive { justify-content: center; }
+  .drive { --key: clamp(46px, 21vh, 84px); }
+  .camwrap { width: min(100%, calc((100vh - 70px) * 4 / 3)); }
+  .top .name { display: none; }
+}
+
+/* ── Computer: menu always open on the left, big video, controls right ── */
+@media (min-width: 900px) and (min-height: 601px) {
+  .app {
+    max-width: 1400px; height: 100%; padding: 16px 20px; gap: 16px 20px;
+    grid-template-columns: 330px minmax(0, 1fr) 300px;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: "top top top" "menu stage drive" "menu stage aux";
+  }
+  .menu {
+    grid-area: menu; position: static; transform: none; width: auto; z-index: auto;
+    border: 1px solid var(--line-soft); border-radius: 14px; background: var(--panel); min-height: 0;
+  }
+  .scrim, .closebtn, #menu-btn { display: none !important; }
+  .stage { justify-content: center; }
+  .camwrap { width: min(100%, calc((100vh - 140px) * 4 / 3)); }
+  .drive { justify-content: center; }
+  .drive { --key: 84px; }
+  .aux { justify-content: flex-start; }
+  .keyhint { display: block; text-align: center; }
+  .top .name { font-size: 20px; }
+}
 </style>
 </head>
 <body>
 
-<h1>🤖 ВАЛЛІ</h1>
+<div class="app">
 
-<div id="statusbar">
-  <div id="status-row">
-    <div id="dot"></div>
-    <span id="status-text">Підключення...</span>
-  </div>
-  <div id="cmd-text">— очікування —</div>
-  <div id="dbg"></div>
-</div>
+  <header class="top">
+    <!-- Drawn rather than fetched: the board may serve its own AP with no internet. -->
+    <svg class="bot" viewBox="0 0 40 36" role="img" aria-label="WALL-E">
+      <g transform="rotate(-6 20 11)">
+        <rect x="3.5" y="2.5" width="33" height="17" rx="8.5" fill="var(--panel)" stroke="var(--line)" stroke-width="1.5"/>
+        <circle cx="13" cy="11" r="5.6" fill="var(--bg)" stroke="var(--ok)" stroke-width="1.6"/>
+        <circle cx="27" cy="11" r="5.6" fill="var(--bg)" stroke="var(--ok)" stroke-width="1.6"/>
+        <circle cx="13.7" cy="11" r="2.4" fill="var(--accent)"/>
+        <circle cx="27.7" cy="11" r="2.4" fill="var(--accent)"/>
+      </g>
+      <path d="M20 20v2.2" stroke="var(--line)" stroke-width="2.4" stroke-linecap="round"/>
+      <rect x="9.5" y="22" width="21" height="7.5" rx="2" fill="var(--ok)"/>
+      <path d="M13.5 25.8h13" stroke="var(--bg)" stroke-width="1.3" stroke-linecap="round" opacity="0.45"/>
+      <rect x="6.5" y="29.5" width="27" height="5.5" rx="2.75" fill="var(--panel)" stroke="var(--line)" stroke-width="1.3"/>
+    </svg>
+    <span class="name">WALL-E</span>
+    <span class="status"><span id="dot" class="dot"></span><span id="status-text">Підключення…</span></span>
+    <span id="dist" class="dist"></span>
+    <button class="fsbtn hidden" id="fs-btn" onclick="toggleFullscreen()" aria-label="На весь екран">⛶</button>
+  </header>
 
-<button id="talk-btn" onclick="doTalk()">🎤 ГОВОРИ</button>
+  <!-- camera ESP32-CAM: the picture comes straight from the camera board -->
+  <main class="stage" id="cambox">
+    <div class="camwrap">
+      <div class="camview" id="camview"><span class="vh-note" id="cam-note">Камера не підключена</span></div>
+      <div class="camtools">
+        <button class="chip" id="cam-btn" onclick="toggleCam()"><span>📷</span><span id="cam-label">Відео</span></button>
+        <button class="chip" id="light-btn" onclick="toggleLight()"><span>💡</span><span>Світло</span></button>
+      </div>
+    </div>
+    <div id="log" class="log"></div>
+  </main>
 
-<div class="label">Казки</div>
-<div class="btn-grid">
-  <button class="cbtn" onclick="doContent(this, '/tale?key=sirko')">🐕 Сірко</button>
-  <button class="cbtn" onclick="doContent(this, '/tale?key=kolobok')">🍞 Колобок</button>
-  <button class="cbtn" onclick="doContent(this, '/tale?key=ivasyk')">🚣 Івасик</button>
-  <button class="cbtn" onclick="doStop(this)">⏹ Стоп</button>
-</div>
+  <!-- left thumb -->
+  <section class="aux">
+    <div class="label">ГОЛОВА</div>
+    <div class="row">
+      <button class="btn hold" id="head-left"  aria-label="Повернути голову ліворуч"><span class="icon">←</span></button>
+      <button class="btn hold" id="head-right" aria-label="Повернути голову праворуч"><span class="icon">→</span></button>
+    </div>
+    <button class="btn" id="follow-btn" onclick="toggleFollow()"><span class="icon">🎯</span><span id="follow-label">Слідкуй за мною</span></button>
+  </section>
 
-<div class="label">Розваги</div>
-<div class="btn-grid">
-  <button class="cbtn" onclick="startDance('/disco','Диско!',this)">🪩 Диско</button>
-  <button class="cbtn" onclick="endDance(this)">⏹ Стоп</button>
-  <button class="cbtn" onclick="testMusic()">🎵 Тест музики</button>
+  <!-- right thumb -->
+  <section class="drive">
+    <!-- round joystick: drag the knob; up = speed, sideways = turn; let go = stop -->
+    <div id="joy" class="joy" role="application" aria-label="Джойстик руху: тягни, відпусти — стоп">
+      <span class="joy-mark up">▲</span><span class="joy-mark down">▼</span>
+      <span class="joy-mark left">◀</span><span class="joy-mark right">▶</span>
+      <div class="joy-knob" id="joy-knob"></div>
+    </div>
+    <button class="btn" id="menu-btn" onclick="openMenu()"><span class="icon">☰</span><span>Меню</span></button>
+    <div class="vh-note keyhint">Тягни коло мишкою. Клавіші: ↑↓←→ або WASD — їхати, пробіл — стоп, Q / E — голова</div>
+  </section>
+
+  <div class="scrim" onclick="closeMenu()"></div>
+  <nav class="menu" id="menu" aria-label="Меню">
+    <div class="menu-head">
+      <div class="tabs">
+        <button class="tab on" data-tab="say" onclick="showTab('say')">🏠 Головне</button>
+        <button class="tab" data-tab="wifi" onclick="showTab('wifi')">📶 Wi-Fi</button>
+      </div>
+      <button class="closebtn" onclick="closeMenu()" aria-label="Закрити меню">✕</button>
+    </div>
+    <div class="panels">
+
+      <div class="panel on" data-panel="say">
+        <!-- "Скажи це": the robot speaks the typed text in its own voice -->
+        <div class="group saybox">
+          <div class="label">СКАЖИ ЦЕ</div>
+          <textarea id="say-text" class="wf-in say-in" rows="3" maxlength="300"
+                    placeholder="Напиши, що сказати Воллі…"></textarea>
+          <div class="row">
+            <button class="btn" id="say-btn" onclick="sayIt()"><span class="icon">🗣️</span><span>Скажи</span></button>
+          </div>
+        </div>
+        <!-- shown only when the board can listen -->
+        <div class="group talkwrap hidden">
+          <div class="label">РОЗМОВА</div>
+          <div class="row">
+            <button class="btn" id="dialog-btn" onclick="toggleDialog('talk')"><span class="icon">💬</span><span id="dialog-label">Діалог</span></button>
+            <button class="btn" id="cmd-btn" onclick="toggleDialog('cmd')"><span class="icon">🕹️</span><span id="cmd-label">Команди</span></button>
+            <button class="btn stop" onclick="stopDialog()"><span class="icon">■</span><span>Стоп</span></button>
+          </div>
+        </div>
+        <!-- voice command cheat-sheet: a drop-down, shown with the mic controls -->
+        <details class="group voicehelp talkwrap hidden">
+          <summary class="label">ГОЛОСОВІ КОМАНДИ ▾</summary>
+          <div class="vh-note">⚡ миттєво — розпізнаються на самому роботі, без ШІ</div>
+        <ul>
+          <li><b>«Вперед»</b>, <b>«Назад»</b> ⚡ — «трохи» коротше, «далі» довше</li>
+          <li><b>«Ліворуч»</b>, <b>«Праворуч»</b> ⚡ — поворот на 90°</li>
+          <li><b>«Розвернись»</b> ⚡ — поворот на 180°</li>
+          <li><b>«Стоп»</b>, <b>«Зупинись»</b> ⚡</li>
+          <li><b>«Подивись ліворуч / праворуч»</b> ⚡ — повертає голову</li>
+          <li><b>«Потанцюй»</b> ⚡ — танець 20 с</li>
+          <li><b>«Слідкуй за мною»</b> ⚡ — їде за тобою</li>
+          <li>Комбінації ⚡: «вперед і ліворуч», «назад, потім стоп»</li>
+          <li><b>«Розкажи казку про Колобка / Сірка / Івасика-Телесика»</b></li>
+          <li><b>«Заспівай пісню»</b> — «Смарагдове небо»</li>
+          <li>Вільні прохання: «під'їдь до мене», «покрутись», «покажи, що вмієш»</li>
+          <li><b>«Бувай»</b> — завершує діалог</li>
+          <li>Будь-яке питання чи тема — просто розмова</li>
+          <li>🇬🇧 Розуміє й англійську і відповідає тією мовою, якою до нього звертаються: <b>«Go forward»</b>, <b>«Turn left»</b>, <b>«Stop»</b>, <b>«Dance»</b> ⚡, <b>«Tell me about yourself»</b>. Інші мови — відповідає українською.</li>
+        </ul>
+        <div class="vh-note">💬 Діалог — розмова без кнопки · 🕹️ Команди — лише виконує</div>
+        </details>
+        <div class="group">
+          <div class="label">КАЗКИ</div>
+          <select id="tale-sel" class="wf-in" aria-label="Казка">
+            <option value="sirko">🐐 Сірко</option>
+            <option value="kolobok">📦 Колобок</option>
+            <option value="ivasyk">🎂 Івасик-Телесик</option>
+          </select>
+          <div class="row" data-group="tale">
+            <button class="btn" id="tale-btn" onclick="playTale(this)"><span class="icon">▶</span><span>Розкажи</span></button>
+            <button class="btn stop" onclick="pick(this,'/stop','Стоп')"><span class="icon">■</span><span>Стоп</span></button>
+          </div>
+        </div>
+        <div class="group">
+          <div class="label">РОЗВАГИ</div>
+          <div class="row" data-group="fun">
+            <button class="btn" onclick="startDance(this)"><span class="icon">🪩</span><span>Диско</span></button>
+            <button class="btn stop" onclick="endDance(this)"><span class="icon">■</span><span>Стоп</span></button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Wi-Fi setup — opens by itself when the robot is in setup mode -->
+      <div class="panel" data-panel="wifi" id="wifibox">
+        <div id="wifi-banner" class="wf-banner hidden">Робот не знайшов знайомої мережі. Обери Wi-Fi нижче — після підключення він перезапуститься.</div>
+        <div id="wifi-state" class="vh-note">…</div>
+        <button class="btn" onclick="scanWifi()"><span class="icon">📡</span><span id="scan-label">Знайти мережі</span></button>
+        <div id="wifi-list" class="wf-list"></div>
+        <input id="wf-ssid" class="wf-in" placeholder="Назва мережі" autocomplete="off">
+        <input id="wf-pass" class="wf-in" type="password" placeholder="Пароль" autocomplete="off">
+        <button class="btn" onclick="joinWifi()"><span class="icon">🔗</span><span id="join-label">Підключити</span></button>
+        <div class="vh-note">Збережені мережі:</div>
+        <div id="wifi-saved" class="wf-list"></div>
+      </div>
+
+
+    </div>
+  </nav>
+
 </div>
 
 <audio id="dance-audio" loop preload="auto" src="https://raw.githubusercontent.com/Panineduard/wall-e/master/static/dance.mp3"></audio>
 
-<div class="label">Голова</div>
-<div class="btn-grid">
-  <button class="mv" style="width:64px;height:64px" onpointerdown="doHead('left')" onpointerup="doHead('center')">←</button>
-  <button class="mv" style="width:64px;height:64px" onpointerdown="doHead('right')" onpointerup="doHead('center')">→</button>
-</div>
-
-<div class="label">Рух</div>
-<div id="dpad">
-  <div></div>
-  <button class="mv" id="mv-forward" onpointerdown="doMotor(this,'forward')" onpointerup="stopMotor(this)">↑</button>
-  <div></div>
-  <button class="mv" id="mv-left"    onpointerdown="doMotor(this,'left')"    onpointerup="stopMotor(this)">←</button>
-  <button class="mv" id="mv-stop"    onclick="doMotor(this,'stop')">■</button>
-  <button class="mv" id="mv-right"   onpointerdown="doMotor(this,'right')"   onpointerup="stopMotor(this)">→</button>
-  <div></div>
-  <button class="mv" id="mv-backward" onpointerdown="doMotor(this,'backward')" onpointerup="stopMotor(this)">↓</button>
-  <div></div>
-</div>
-
 <script>
-var BASE = 'http://' + location.hostname;
-var _activeBtn = null;
+// origin keeps the port — identical to the board (always :80), and lets the
+// page be served from anywhere else for testing
+var BASE = location.origin;
 
-function dbg(msg) {
-  document.getElementById('dbg').textContent = msg;
-  console.log(msg);
-}
-
-function setCmd(msg) {
-  document.getElementById('cmd-text').textContent = msg;
-}
-
-function setStatus(text, busy) {
+// ── status + log ─────────────────────────────────────────────────────────────
+function setStatus(text, state) {
   document.getElementById('status-text').textContent = text;
-  document.getElementById('dot').className = busy ? 'busy' : '';
+  document.getElementById('dot').className = 'dot' + (state ? ' ' + state : '');
 }
 
-function setActive(btn) {
-  if (_activeBtn && _activeBtn !== btn) {
-    _activeBtn.classList.remove('active');
-  }
-  if (btn) btn.classList.add('active');
-  _activeBtn = btn;
+// newest first, three lines deep — matches the design's log card
+function log(text, ok) {
+  var box = document.getElementById('log');
+  var line = document.createElement('div');
+  line.className = ok === false ? 'err' : 'ok';
+  line.textContent = text;
+  box.insertBefore(line, box.firstChild);
+  while (box.childNodes.length > 3) box.removeChild(box.lastChild);
 }
 
-function get(url, label, btn) {
-  setCmd('▶ ' + label);
-  if (btn) setActive(btn);
-  dbg('→ ' + url);
+function req(url, label) {
+  if (label) log('▶ ' + label);
   var xhr = new XMLHttpRequest();
   xhr.open('GET', BASE + url, true);
-  xhr.onload = function() {
-    dbg('✓ ' + url + ' [' + xhr.status + ']');
-  };
-  xhr.onerror = function() {
-    dbg('✗ помилка: ' + url);
-    setCmd('— помилка —');
-  };
+  xhr.onload  = function() { log('✓ ' + url + ' [' + xhr.status + ']'); };
+  xhr.onerror = function() { log('✗ ' + url, false); };
   xhr.send();
 }
 
+// one active button per group, so picking a tale clears the previous one
+function pick(btn, url, label) {
+  var row = btn.parentNode;
+  var all = row.getElementsByTagName('button');
+  for (var i = 0; i < all.length; i++) all[i].classList.remove('active');
+  if (!btn.classList.contains('stop')) btn.classList.add('active');
+  req(url, label);
+}
+
+// ── talk ─────────────────────────────────────────────────────────────────────
+// Tap to start listening; tap again while he is busy to interrupt him.
+var _busy = false;
+
+// ── hold-to-act ──────────────────────────────────────────────────────────────
+// setPointerCapture binds the whole gesture to the button that was pressed, so
+// the release always lands on it even if the finger drifts off. Without it a
+// slight slide either leaves the tracks running or — with a pointerleave
+// handler — cuts the command the instant you move.
+//
+// Every way a hold can end must release it, or the tracks keep running:
+// lifting the finger, the browser cancelling the gesture, losing pointer
+// capture, and the page going to the background (app switch, call, screen
+// lock) — none of those deliver a pointerup.
+var _releasers = [];
+function bindHold(el, onDown, onUp) {
+  var held = null;                       // pointerId of the finger holding it
+  el.addEventListener('pointerdown', function(ev) {
+    ev.preventDefault();
+    if (held !== null) return;           // a second finger on the same button
+    held = ev.pointerId;
+    try { el.setPointerCapture(ev.pointerId); } catch (e) {}
+    el.classList.add('active');
+    onDown();
+  });
+  function release(ev) {
+    if (held === null) return;
+    if (ev && ev.pointerId !== undefined && ev.pointerId !== held) return;
+    var id = held;
+    held = null;
+    try { el.releasePointerCapture(id); } catch (e) {}
+    el.classList.remove('active');
+    onUp();
+  }
+  el.addEventListener('pointerup', release);
+  el.addEventListener('pointercancel', release);
+  el.addEventListener('lostpointercapture', release);
+  // long-press menu / selection would steal the gesture
+  el.addEventListener('contextmenu', function(ev) { ev.preventDefault(); });
+  el.addEventListener('selectstart', function(ev) { ev.preventDefault(); });
+  _releasers.push(function() { release(null); });
+}
+function releaseAllHolds() {
+  for (var i = 0; i < _releasers.length; i++) _releasers[i]();
+}
+window.addEventListener('blur', releaseAllHolds);
+window.addEventListener('pagehide', releaseAllHolds);
+document.addEventListener('visibilitychange', function() {
+  if (document.hidden) releaseAllHolds();
+});
+
+// Stop must arrive even over flaky Wi-Fi: retry a few times on failure.
+function sendStop(tries) {
+  var xhr = new XMLHttpRequest();
+  xhr.open('GET', BASE + '/motor?action=stop', true);
+  xhr.timeout = 1500;
+  function retry() {
+    if (tries > 1) setTimeout(function() { sendStop(tries - 1); }, 150);
+    else log('✗ стоп не дійшов', false);
+  }
+  xhr.onerror = retry;
+  xhr.ontimeout = retry;
+  xhr.send();
+}
+
+// ── head ─────────────────────────────────────────────────────────────────────
+function head(dir) { req('/head?dir=' + dir, null); }
+
+// ── follow ───────────────────────────────────────────────────────────────────
+// Sticky mode, not a one-shot action — stays lit until switched off.
+var _follow = false;
+
+function setFollowBtn(on) {
+  _follow = on;
+  var b = document.getElementById('follow-btn');
+  if (on) b.classList.add('active'); else b.classList.remove('active');
+  document.getElementById('follow-label').textContent = on ? 'Слідкую — стоп' : 'Слідкуй за мною';
+}
+
+// hands-free listening: null = off, 'talk' = conversation, 'cmd' = commands
+var _dialog = null;
+function setDialogBtn(mode) {
+  _dialog = mode;
+  var t = document.getElementById('dialog-btn'), c = document.getElementById('cmd-btn');
+  t.classList.toggle('active', mode === 'talk');
+  c.classList.toggle('active', mode === 'cmd');
+  document.getElementById('dialog-label').textContent = mode === 'talk' ? 'Розмовляємо…' : 'Діалог';
+  document.getElementById('cmd-label').textContent = mode === 'cmd' ? 'Виконую…' : 'Команди';
+}
+function toggleDialog(mode) {
+  if (_dialog === mode) { stopDialog(); return; }
+  setDialogBtn(mode);
+  req('/dialog?on=1&mode=' + mode,
+      mode === 'cmd' ? 'Команди: кажи, що зробити' : 'Діалог: говори, я слухаю');
+}
+// ── wi-fi ────────────────────────────────────────────────────────────────────
+function _wget(url, cb) {
+  var x = new XMLHttpRequest();
+  x.open('GET', BASE + url, true);
+  x.onload = function() { try { cb(JSON.parse(x.responseText)); } catch (e) {} };
+  x.send();
+}
+function _esc(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+function loadWifi() {
+  _wget('/wifi', function(d) {
+    document.getElementById('wifi-state').textContent = d.connected
+      ? 'Підключено: ' + d.ssid + ' · ' + d.ip
+      : (d.setup ? 'Режим налаштування — ' + d.ip : 'Не підключено') +
+        (d.error ? ' (' + d.error + ')' : '');
+    document.getElementById('wifi-banner').classList.toggle('hidden', !d.setup);
+    if (d.setup) openMenu('wifi');
+    var box = document.getElementById('wifi-saved'); box.innerHTML = '';
+    (d.saved || []).forEach(function(s) {
+      var b = document.createElement('div'); b.className = 'wf-item';
+      b.innerHTML = '<span>' + _esc(s) + '</span>';
+      var x = document.createElement('button'); x.className = 'btn stop'; x.textContent = '✕';
+      x.onclick = function() { _wget('/wifi/forget?ssid=' + encodeURIComponent(s), loadWifi); };
+      b.appendChild(x); box.appendChild(b);
+    });
+    if (!(d.saved || []).length) box.innerHTML = '<div class="vh-note">немає</div>';
+  });
+}
+function scanWifi() {
+  var l = document.getElementById('scan-label'); l.textContent = 'Шукаю…';
+  _wget('/wifi/scan', function(d) {
+    l.textContent = 'Знайти мережі';
+    var box = document.getElementById('wifi-list'); box.innerHTML = '';
+    (d.networks || []).forEach(function(n) {
+      var b = document.createElement('button'); b.className = 'wf-item';
+      var bars = n.rssi > -60 ? '▂▄▆' : n.rssi > -75 ? '▂▄' : '▂';
+      b.innerHTML = '<span>' + _esc(n.ssid) + (n.secure ? ' 🔒' : '') + '</span><small>' + bars + '</small>';
+      b.onclick = function() {
+        document.getElementById('wf-ssid').value = n.ssid;
+        document.getElementById('wf-pass').focus();
+      };
+      box.appendChild(b);
+    });
+  });
+}
+function joinWifi() {
+  var ssid = document.getElementById('wf-ssid').value.trim();
+  if (!ssid) return;
+  var l = document.getElementById('join-label'); l.textContent = 'Підключаю…';
+  var x = new XMLHttpRequest();
+  x.open('POST', BASE + '/wifi/join', true);
+  x.setRequestHeader('Content-Type', 'application/json');
+  x.onload = function() {
+    l.textContent = 'Підключити';
+    try {
+      var d = JSON.parse(x.responseText);
+      log(d.ok ? '✓ Wi-Fi: ' + ssid + ' · ' + d.ip : '✗ Wi-Fi: ' + (d.error || 'помилка'), d.ok);
+      if (d.ok) document.getElementById('wf-pass').value = '';
+    } catch (e) {}
+    loadWifi();
+  };
+  // in setup mode the robot switches network and restarts — the reply may
+  // never arrive; tell the user where to find it instead of showing an error
+  x.onerror = function() {
+    l.textContent = 'Підключити';
+    log('Робот перемикає мережу. Повернись у свій Wi-Fi і відкрий сторінку робота знову (IP видно на екрані).');
+  };
+  x.send(JSON.stringify({ ssid: ssid, password: document.getElementById('wf-pass').value }));
+}
+loadWifi();
+
+function stopDialog() {
+  setDialogBtn(null);
+  req('/dialog?on=0', 'Слухання вимкнено');
+}
+
+function toggleFollow() {
+  var on = !_follow;
+  setFollowBtn(on);
+  req('/follow?on=' + (on ? 1 : 0), on ? 'Слідкую за тобою' : 'Слідкування вимкнено');
+}
+
+// ── drive ────────────────────────────────────────────────────────────────────
+// Press and hold. pointercancel/leave included so sliding a finger off the pad
+// still stops the tracks instead of leaving them running.
+var LABELS = { forward:'Вперед', backward:'Назад', left:'Ліво', right:'Право', stop:'Стоп' };
+
+function drive(btn, action) {
+  req('/motor?action=' + action, LABELS[action] || action);
+}
+
+// wire up every hold control once the DOM exists
+(function() {
+  var pad = document.querySelectorAll('#dpad .hold');
+  for (var i = 0; i < pad.length; i++) {
+    (function(el) {
+      var dir = el.getAttribute('data-dir');
+      bindHold(el,
+        function() { req('/motor?action=' + dir, LABELS[dir] || dir); },
+        function() { sendStop(3); });
+    })(pad[i]);
+  }
+  bindHold(document.getElementById('head-left'),
+           function() { head('left'); },  function() { head('center'); });
+  bindHold(document.getElementById('head-right'),
+           function() { head('right'); }, function() { head('center'); });
+})();
+
+// ── joystick ───────────────────────────────────────────────────────────────
+// Finger position -> x (turn) and y (speed), -100..100. Sent about 10 times a
+// second while held (the robot stops by itself if they stop coming); one
+// request at a time, so a slow Wi-Fi never queues stale positions. Let go = stop.
+(function() {
+  var joy = document.getElementById('joy'), knob = document.getElementById('joy-knob');
+  if (!joy) return;
+  var held = null, x = 0, y = 0, busy = false, timer = null, lastSent = '';
+  function send() {
+    if (held === null || busy) return;
+    var q = 'x=' + x + '&y=' + y;
+    busy = true;
+    var r = new XMLHttpRequest();
+    r.open('GET', BASE + '/drive?' + q, true);
+    r.timeout = 1000;
+    r.onloadend = function() { busy = false; };
+    r.send();
+    lastSent = q;
+  }
+  function place(ev) {
+    var b = joy.getBoundingClientRect();
+    var rad = b.width / 2, dx = ev.clientX - (b.left + rad), dy = ev.clientY - (b.top + rad);
+    var lim = rad * 0.72, d = Math.sqrt(dx * dx + dy * dy);
+    if (d > lim) { dx = dx * lim / d; dy = dy * lim / d; }
+    knob.style.transform = 'translate(calc(-50% + ' + dx + 'px), calc(-50% + ' + dy + 'px))';
+    x = Math.round(dx / lim * 100);
+    y = Math.round(-dy / lim * 100);
+  }
+  function release(ev) {
+    if (held === null || (ev && ev.pointerId !== undefined && ev.pointerId !== held)) return;
+    try { joy.releasePointerCapture(held); } catch (e) {}
+    held = null; x = y = 0;
+    clearInterval(timer); timer = null;
+    joy.classList.remove('on');
+    knob.style.transform = 'translate(-50%, -50%)';
+    sendStop(3);
+  }
+  joy.addEventListener('pointerdown', function(ev) {
+    ev.preventDefault();
+    if (held !== null) return;
+    held = ev.pointerId;
+    try { joy.setPointerCapture(ev.pointerId); } catch (e) {}
+    joy.classList.add('on');
+    place(ev); send();
+    timer = setInterval(send, 100);
+  });
+  joy.addEventListener('pointermove', function(ev) {
+    if (held === null || ev.pointerId !== held) return;
+    place(ev);
+  });
+  joy.addEventListener('pointerup', release);
+  joy.addEventListener('pointercancel', release);
+  joy.addEventListener('lostpointercapture', release);
+  joy.addEventListener('contextmenu', function(ev) { ev.preventDefault(); });
+  _releasers.push(function() { release(null); });
+})();
+
+// ── dance ────────────────────────────────────────────────────────────────────
 var _danceAudio = document.getElementById('dance-audio');
 var _dancing = false;
-
-_danceAudio.addEventListener('pause', function() {
-  if (_dancing) {
-    dbg('audio paused — resuming...');
-    _danceAudio.play().catch(function(e) { dbg('resume err: ' + e); });
-  }
-});
-_danceAudio.addEventListener('error', function() {
-  var c = _danceAudio.error ? _danceAudio.error.code : '?';
-  dbg('audio error code: ' + c);
-});
-
 var _danceStartedAt = 0;
 
-function startDance(url, label, btn) {
+_danceAudio.addEventListener('pause', function() {
+  if (_dancing) _danceAudio.play().catch(function(e) { log('resume err: ' + e, false); });
+});
+_danceAudio.addEventListener('error', function() {
+  log('audio error ' + (_danceAudio.error ? _danceAudio.error.code : '?'), false);
+});
+
+function startDance(btn) {
   _dancing = true;
   _danceStartedAt = Date.now();
   _danceAudio.volume = 1;
   _danceAudio.currentTime = 0;
-  _danceAudio.play().catch(function(e) { dbg('audio err: ' + e); });
-  get(url, label, btn);
-}
-
-function _playMusic() {
-  // unmute — audio is already playing silently
-  _danceAudio.volume = 1;
-  dbg('music on');
+  _danceAudio.play().catch(function(e) { log('audio err: ' + e, false); });
+  pick(btn, '/disco', 'Диско!');
 }
 
 function stopDance() {
@@ -188,87 +732,283 @@ function stopDance() {
   _danceAudio.currentTime = 0;
 }
 
-function testMusic() {
-  _danceAudio.volume = 1;
-  _danceAudio.currentTime = 0;
-  _danceAudio.play().then(function() {
-    dbg('music playing OK');
-  }).catch(function(e) { dbg('music error: ' + e); });
-}
-
 function endDance(btn) {
   stopDance();
-  get('/stopdance', 'Стоп', btn);
+  pick(btn, '/stopdance', 'Стоп');
 }
 
-function doServo(side, angle) {
-  angle = parseInt(angle);
-  document.getElementById('servo-' + side + '-val').textContent = angle;
+// ── tales ──────────────────────────────────────────────────────────────────
+function playTale(btn) {
+  var sel = document.getElementById('tale-sel');
+  pick(btn, '/tale?key=' + sel.value, sel.options[sel.selectedIndex].text);
+}
+
+// ── full screen ────────────────────────────────────────────────────────────
+// Android Chrome hides its bar on request; iPhone Safari cannot (no button
+// there — use Share → "На початковий екран" instead, the manifest makes it full screen).
+function _fsEl() { return document.fullscreenElement || document.webkitFullscreenElement; }
+function toggleFullscreen() {
+  var d = document.documentElement;
+  if (_fsEl()) {
+    (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  } else {
+    var go = d.requestFullscreen || d.webkitRequestFullscreen;
+    var p = go && go.call(d, { navigationUI: 'hide' });
+    if (p && p.catch) p.catch(function() {});
+  }
+}
+(function() {
+  var d = document.documentElement;
+  var standalone = window.matchMedia && (matchMedia('(display-mode: fullscreen)').matches ||
+                   matchMedia('(display-mode: standalone)').matches);
+  if ((d.requestFullscreen || d.webkitRequestFullscreen) && !standalone)
+    document.getElementById('fs-btn').classList.remove('hidden');
+})();
+
+// ── menu ───────────────────────────────────────────────────────────────────
+// A sheet on phones (opened by ☰), always shown on a computer screen.
+function showTab(name) {
+  var t = document.querySelectorAll('.tab'), p = document.querySelectorAll('.panel');
+  for (var i = 0; i < t.length; i++) t[i].classList.toggle('on', t[i].getAttribute('data-tab') === name);
+  for (var j = 0; j < p.length; j++) p[j].classList.toggle('on', p[j].getAttribute('data-panel') === name);
+}
+function openMenu(tab) {
+  if (tab) showTab(tab);
+  releaseAllHolds();
+  document.body.classList.add('menu-open');
+}
+function closeMenu() { document.body.classList.remove('menu-open'); }
+
+// ── keyboard (computer) ─────────────────────────────────────────────────────
+// Hold a key = hold the button: arrows / WASD drive, Space stops, Q / E turn the head.
+var KEYS = { ArrowUp:'forward', KeyW:'forward', ArrowDown:'backward', KeyS:'backward',
+             ArrowLeft:'left', KeyA:'left', ArrowRight:'right', KeyD:'right' };
+var _keyDown = {};
+function _typing(e) {
+  var t = e.target, n = t && t.tagName;
+  return n === 'INPUT' || n === 'TEXTAREA' || (t && t.isContentEditable);
+}
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape') { closeMenu(); return; }
+  if (_typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+  var c = e.code;
+  if (KEYS[c] || c === 'Space' || c === 'KeyQ' || c === 'KeyE') e.preventDefault();
+  if (e.repeat || _keyDown[c]) return;
+  if (KEYS[c]) {
+    _keyDown[c] = true;
+    var b = document.querySelector('#dpad [data-dir="' + KEYS[c] + '"]');
+    if (b) b.classList.add('active');
+    req('/motor?action=' + KEYS[c], LABELS[KEYS[c]]);
+  } else if (c === 'Space') {
+    sendStop(3); log('▶ Стоп');
+  } else if (c === 'KeyQ' || c === 'KeyE') {
+    _keyDown[c] = true;
+    document.getElementById(c === 'KeyQ' ? 'head-left' : 'head-right').classList.add('active');
+    head(c === 'KeyQ' ? 'left' : 'right');
+  }
+});
+function _keyUp(c) {
+  if (!_keyDown[c]) return;
+  delete _keyDown[c];
+  if (KEYS[c]) {
+    var b = document.querySelector('#dpad [data-dir="' + KEYS[c] + '"]');
+    if (b) b.classList.remove('active');
+    sendStop(3);
+  } else {
+    document.getElementById(c === 'KeyQ' ? 'head-left' : 'head-right').classList.remove('active');
+    head('center');
+  }
+}
+document.addEventListener('keyup', function(e) { _keyUp(e.code); });
+// the window losing focus never delivers keyup: let go of everything held
+_releasers.push(function() { for (var c in _keyDown) _keyUp(c); });
+
+// ── poll ─────────────────────────────────────────────────────────────────────
+var STATUS = {
+  READY:'Готово', LISTENING:'Слухаю…', THINKING:'Думаю…', SPEAKING:'Говорю…',
+  TALE:'Розповідаю…', SONG:'Співаю…', DISCO:'Диско!', ANNOUNCE:'Оголошую…',
+  BLOCKED:'Перешкода попереду!', DRIVING:'Їду…'
+};
+
+function clearActive() {
+  var all = document.querySelectorAll('.row .btn.active');
+  for (var i = 0; i < all.length; i++) {
+    if (all[i].id !== 'follow-btn' && all[i].id !== 'dialog-btn' && all[i].id !== 'cmd-btn' &&
+        all[i].id !== 'cam-btn' && all[i].id !== 'light-btn') all[i].classList.remove('active');
+  }
+}
+
+// ── "Скажи це" ─────────────────────────────────────────────────────────────
+function sayIt() {
+  var t = document.getElementById('say-text');
+  var text = t.value.trim();
+  if (!text) { t.focus(); return; }
+  log('▶ Скажи: ' + text);
   var xhr = new XMLHttpRequest();
-  xhr.open('GET', BASE + '/servo?side=' + side + '&angle=' + angle, true);
-  xhr.send();
+  xhr.open('POST', BASE + '/say', true);
+  xhr.setRequestHeader('Content-Type', 'text/plain; charset=utf-8');
+  xhr.onload = function() {
+    var ok = false;
+    try { ok = JSON.parse(xhr.responseText).ok; } catch (e) {}
+    log(ok ? '✓ Воллі каже' : '✗ /say [' + xhr.status + ']', ok);
+    if (ok) t.value = '';
+  };
+  xhr.onerror = function() { log('✗ /say', false); };
+  xhr.send(text);
+}
+document.getElementById('say-text').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sayIt(); }
+});
+
+// ── camera ─────────────────────────────────────────────────────────────────
+// The video comes straight from the ESP32-CAM (http://<ip>:81/stream), not
+// through the robot. It takes one viewer at a time, so the <img> is removed
+// (not just hidden) when the video is off — that closes the stream.
+var _cam = null, _camOn = false, _light = false;
+// stall detection: a stream that dies (camera rebooted on a power dip, Wi-Fi
+// hiccup) leaves the last frame on screen with no error event
+var _camBoots = null, _camIdle = 0, _camSince = 0, _camWaiting = false;
+// Removing an <img> does not always close its MJPEG connection; the camera
+// serves one viewer, so a dead one left open blocks the next. Cut it first.
+function _camKill() {
+  var imgs = document.getElementById('camview').getElementsByTagName('img');
+  for (var i = 0; i < imgs.length; i++) {
+    imgs[i].onerror = null;
+    imgs[i].removeAttribute('src');
+    imgs[i].src = 'data:,';
+  }
+}
+function _camNote(text) {
+  var v = document.getElementById('camview');
+  _camKill();
+  v.innerHTML = '<span class="vh-note" id="cam-note"></span>';
+  document.getElementById('cam-note').textContent = text;
+}
+function _camShow() {
+  var v = document.getElementById('camview');
+  if (!_cam || !_cam.stream) { _camNote(_camWait()); return; }
+  if (!_camOn) { _camNote('Відео вимкнено'); return; }
+  if (_camWaiting) return;              // toggleCam opens it once the camera is on
+  var img = v.querySelector('img');
+  if (img && img.getAttribute('data-src') === _cam.stream) return;
+  _camOpen();
+}
+function _camOpen() {
+  var v = document.getElementById('camview');
+  _camKill();
+  v.innerHTML = '';
+  var img = document.createElement('img');
+  img.alt = 'Камера WALL-E';
+  img.setAttribute('data-src', _cam.stream);
+  img.onerror = function() {
+    _camNote('Немає відео: перепідключаюсь…');
+    setTimeout(function() { if (_camOn && _cam && _cam.stream) _camOpen(); }, 3000);
+  };
+  // a fresh query string, so the browser really opens a new connection
+  img.src = _cam.stream + '?t=' + Date.now();
+  v.appendChild(img);
+  _camSince = Date.now(); _camIdle = 0;
+}
+// Called on every /status poll while the video is on: reconnect when the camera
+// restarted, or when it says nobody is watching although this page should be.
+function _camWatch(c) {
+  var img = document.getElementById('camview').querySelector('img');
+  var restarted = _camBoots !== null && c.boots !== undefined && c.boots !== _camBoots;
+  if (c.boots !== undefined) _camBoots = c.boots;
+  if (!_camOn || !img || !c.stream) return;
+  if (restarted) { log('Камера перезапустилась — перепідключаю відео'); _camOpen(); return; }
+  _camIdle = c.live === false ? _camIdle + 1 : 0;
+  if (_camIdle >= 2 && Date.now() - _camSince > 6000) { log('Відео зависло — перепідключаю'); _camOpen(); }
+}
+function _camWait() {
+  if (!_cam || !_cam.seen) return 'Камера не відповідає';
+  if (_cam.err) return 'Помилка камери: ' + _cam.err;
+  if (_cam.wifi === 'setup') return 'Камера без Wi-Fi: відкрила мережу WALL-E-cam';
+  return 'Камера підключається до Wi-Fi…';
+}
+function toggleCam() {
+  _camOn = !_camOn;
+  document.getElementById('cam-btn').classList.toggle('active', _camOn);
+  document.getElementById('cam-label').textContent = _camOn ? 'Вимкнути' : 'Відео';
+  if (!_camOn) { req('/cam?on=0', null); _camShow(); return; }
+  // Open the video only after the robot passed CAM ON to the camera: asked at
+  // once, the camera was still off, answered 503 and the picture never came.
+  _camNote('Вмикаю камеру…');
+  _camWaiting = true;
+  var x = new XMLHttpRequest();
+  x.open('GET', BASE + '/cam?on=1', true);
+  x.timeout = 3000;
+  x.onloadend = function() {
+    setTimeout(function() {
+      _camWaiting = false;
+      if (!_camOn) return;
+      if (_cam && _cam.stream) _camOpen(); else _camShow();
+    }, 500);
+  };
+  x.send();
+}
+function toggleLight() {
+  _light = !_light;
+  document.getElementById('light-btn').classList.toggle('active', _light);
+  req('/cam?flash=' + (_light ? 120 : 0), null);
+}
+function _camUpdate(c) {
+  if (!c) return;
+  document.getElementById('cambox').classList.remove('hidden');
+  _cam = c;
+  _camShow();
+  _camWatch(c);
 }
 
-function doHead(dir) { get('/head?dir=' + dir, 'Голова ' + dir, null); }
-
-function doTalk() {
-  var btn = document.getElementById('talk-btn');
-  setActive(btn);
-  get('/listen', 'Слухаю...', null);
-  setStatus('Слухаю...', true);
-}
-
-function doStop(btn) {
-  get('/stop', 'Стоп', btn);
-}
-
-function doContent(btn, url) {
-  var name = btn.textContent.trim();
-  get(url, name, btn);
-}
-
-function doMotor(btn, action) {
-  var labels = { forward:'Вперед', backward:'Назад', left:'Ліво', right:'Право', stop:'Стоп' };
-  get('/motor?action=' + action, labels[action] || action, btn);
-}
-
-function stopMotor(btn) {
-  btn.classList.remove('active');
-  get('/motor?action=stop', 'Стоп', null);
-}
-
-// Status poll — 1 s while dancing to catch DISCO transition, 3 s otherwise
 function _poll() {
   var xhr = new XMLHttpRequest();
   xhr.open('GET', BASE + '/status', true);
   xhr.onload = function() {
     try {
       var d = JSON.parse(xhr.responseText);
-      var labels = {READY:'Готово', LISTENING:'Слухаю...', THINKING:'Думаю...', SPEAKING:'Говорю...', TALE:'Розповідаю...', SONG:'Співаю...', DISCO:'Диско!', ANNOUNCE:'Оголошую...'};
-      var label = labels[d.status] || d.status;
-      setStatus(label, d.status !== 'READY');
-      if (_dancing) dbg('status:[' + d.status + '] paused:' + _danceAudio.paused);
+      _busy = d.status !== 'READY';
+      setStatus(STATUS[d.status] || d.status, _busy ? 'busy' : '');
+      // the board is the source of truth — resyncs the toggle after a reload
+      if (typeof d.follow === 'boolean' && d.follow !== _follow) setFollowBtn(d.follow);
+      // the board decides whether it can listen (config.ENABLE_MIC). The
+      // РОЗМОВА buttons and the command cheat-sheet start hidden, so an older
+      // board that sends no `mic` field simply leaves them off.
+      if (d.mic === true) {
+        var tw = document.querySelectorAll('.talkwrap');
+        for (var k = 0; k < tw.length; k++) tw[k].classList.remove('hidden');
+      }
+      _camUpdate(d.cam);
+      if (typeof d.dialog === 'boolean') {
+        var m = d.dialog ? (d.mode || 'talk') : null;
+        if (m !== _dialog) setDialogBtn(m);
+      }
+      // live sensor readout — makes it obvious when the HC-SR04 is lying
+      var dist = document.getElementById('dist');
+      if (typeof d.cm === 'number' && d.cm >= 0) {
+        dist.textContent = d.cm + ' см';
+        dist.className = 'dist' + (d.cm < 25 ? ' near' : '');
+      } else {
+        dist.textContent = '';
+        dist.className = 'dist';
+      }
       if (_dancing && d.status === 'DISCO' && _danceAudio.paused) {
-        dbg('DISCO · resuming audio');
-        _danceAudio.play().catch(function(e) { dbg('play err: ' + e); });
+        _danceAudio.play().catch(function(e) { log('play err: ' + e, false); });
       }
       if (d.status === 'READY') {
-        setActive(null);
-        // ignore READY for 10 s after starting disco — ESP32 needs time to process
+        clearActive();
+        // ignore READY for 10 s after starting disco — the ESP32 needs time
         if (_dancing && Date.now() - _danceStartedAt > 10000) stopDance();
       }
-    } catch(e) {}
+    } catch (e) {}
     setTimeout(_poll, _dancing ? 1000 : 3000);
   };
   xhr.onerror = function() {
-    setStatus('Немає зв\'язку', false);
+    setStatus('Немає зв\'язку', 'off');
     setTimeout(_poll, 3000);
   };
   xhr.send();
 }
 _poll();
-
-dbg('JS OK · ' + BASE);
 </script>
 </body>
 </html>

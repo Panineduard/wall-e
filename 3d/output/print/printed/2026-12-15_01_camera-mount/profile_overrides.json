@@ -1,0 +1,13 @@
+{
+ "process_base": "0.20mm Standard @BBL A1M",
+ "process_name": "0.20mm Camera Mount @A1M",
+ "process": {
+  "wall_loops": "3", "top_shell_layers": "4", "bottom_shell_layers": "4",
+  "sparse_infill_density": "25%", "sparse_infill_pattern": "gyroid", "seam_position": "back",
+  "elefant_foot_compensation": "0.15",
+  "brim_type": "outer_only", "brim_width": "3", "brim_object_gap": "0.1",
+  "initial_layer_speed": "25", "initial_layer_infill_speed": "35",
+  "enable_support": "0"
+ },
+ "filament": {"textured_plate_temp": ["65"], "textured_plate_temp_initial_layer": ["65"]}
+}
